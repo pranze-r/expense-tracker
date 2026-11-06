@@ -31,9 +31,34 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
       createdAt: true,
       updatedAt: true,
       categoryId: true,
+      createdByUserId: true,
+      updatedByUserId: true,
     },
   });
-  return NextResponse.json(transactions);
+
+  // Look up the usernames of whoever added / edited these entries (one query)
+  const userIds = new Set<string>();
+  for (const t of transactions) {
+    if (t.createdByUserId) userIds.add(t.createdByUserId);
+    if (t.updatedByUserId) userIds.add(t.updatedByUserId);
+  }
+  const users = userIds.size
+    ? await prisma.user.findMany({
+        where: { id: { in: Array.from(userIds) } },
+        select: { id: true, username: true },
+      })
+    : [];
+  const usernames = new Map(users.map((u) => [u.id, u.username]));
+
+  return NextResponse.json(
+    transactions.map(({ createdByUserId, updatedByUserId, ...t }) => ({
+      ...t,
+      createdById: createdByUserId,
+      createdByName: createdByUserId ? (usernames.get(createdByUserId) ?? null) : null,
+      updatedById: updatedByUserId,
+      updatedByName: updatedByUserId ? (usernames.get(updatedByUserId) ?? null) : null,
+    }))
+  );
 }
 
 export async function POST(req: NextRequest, { params }: RouteParams) {

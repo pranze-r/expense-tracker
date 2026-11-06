@@ -10,6 +10,7 @@ import {
   type OutboxItem,
   type TransactionType,
 } from "./db";
+import { getCachedProfile } from "./profile";
 
 function nowIso() {
   return new Date().toISOString();
@@ -156,6 +157,7 @@ export async function createTransactionLocal(
   if (!db) throw new Error("Local database unavailable");
   const id = newId();
   const timestamp = nowIso();
+  const me = getCachedProfile();
 
   const transaction: LocalTransaction = {
     id,
@@ -166,6 +168,12 @@ export async function createTransactionLocal(
     date: input.date,
     categoryId: input.categoryId,
     categoryName: null,
+    // The server stamps the real author when this syncs; this is just so your
+    // own name shows straight away, even offline.
+    createdById: me?.id ?? null,
+    createdByName: me?.username ?? null,
+    updatedById: null,
+    updatedByName: null,
     createdAt: timestamp,
     updatedAt: timestamp,
     syncStatus: "pending",
@@ -204,12 +212,17 @@ export async function editTransactionLocal(
   if (!db) return;
   const timestamp = nowIso();
 
-  await db.transactions.update(id, { ...updates, updatedAt: timestamp, syncStatus: "pending" });
-
   const pendingCreate = await db.outbox
     .where({ entity: "transaction", entityId: id })
     .and((item) => item.method === "POST")
     .first();
+
+  // An edit made before the entry has even reached the server is folded into
+  // its creation, so it doesn't count as "edited by" anyone.
+  const me = getCachedProfile();
+  const editor = pendingCreate ? {} : { updatedById: me?.id ?? null, updatedByName: me?.username ?? null };
+
+  await db.transactions.update(id, { ...updates, ...editor, updatedAt: timestamp, syncStatus: "pending" });
 
   if (pendingCreate) {
     await db.outbox.update(pendingCreate.id!, {
@@ -473,6 +486,10 @@ const sameTransaction = (a: LocalTransaction, b: LocalTransaction) =>
   a.note === b.note &&
   a.date === b.date &&
   a.categoryId === b.categoryId &&
+  (a.createdById ?? null) === (b.createdById ?? null) &&
+  (a.createdByName ?? null) === (b.createdByName ?? null) &&
+  (a.updatedById ?? null) === (b.updatedById ?? null) &&
+  (a.updatedByName ?? null) === (b.updatedByName ?? null) &&
   a.createdAt === b.createdAt &&
   a.updatedAt === b.updatedAt &&
   a.syncStatus === b.syncStatus &&
@@ -625,6 +642,10 @@ async function pullTransactionsNow(bookId: string): Promise<PullResult> {
       createdAt: string;
       updatedAt: string;
       categoryId: string | null;
+      createdById?: string | null;
+      createdByName?: string | null;
+      updatedById?: string | null;
+      updatedByName?: string | null;
     }> = await res.json();
 
     // Everything below happens in ONE transaction: a single read of what we
@@ -646,6 +667,10 @@ async function pullTransactionsNow(bookId: string): Promise<PullResult> {
           date: t.date,
           categoryId: t.categoryId ?? null,
           categoryName: null, // shown from the local categories list instead
+          createdById: t.createdById ?? null,
+          createdByName: t.createdByName ?? null,
+          updatedById: t.updatedById ?? null,
+          updatedByName: t.updatedByName ?? null,
           createdAt: t.createdAt,
           updatedAt: t.updatedAt,
           syncStatus: "synced",

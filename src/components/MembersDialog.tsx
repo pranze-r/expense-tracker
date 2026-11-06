@@ -7,7 +7,7 @@ import { flushOutbox, forgetBookLocal, pullBooks } from "@/lib/sync";
 type Member = {
   userId: string;
   email: string;
-  name: string | null;
+  username: string | null;
   role: BookRole;
   isMe: boolean;
 };
@@ -98,7 +98,8 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
   const isOwner = myRole === "OWNER";
   const canInvite = myRole !== undefined && myRole !== "VIEWER";
   const blocked = !online || busy !== null;
-  const label = (m: Member) => m.name || m.email;
+  // Never the email — people without a username yet show as "Unnamed member"
+  const label = (m: Member) => m.username || "Unnamed member";
 
   // Run one action: show errors in the card, refresh the list and the
   // book's counts/roles afterwards.
@@ -257,7 +258,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
                         {label(m)}
                         {m.isMe && <span className="text-muted"> (you)</span>}
                       </p>
-                      {m.name && <p className="text-xs text-muted truncate">{m.email}</p>}
+                      <p className="text-xs text-muted truncate">{m.email}</p>
                     </div>
 
                     {canManage ? (

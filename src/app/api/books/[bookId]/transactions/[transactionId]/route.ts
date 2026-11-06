@@ -58,7 +58,8 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
   const result = await prisma.transaction.updateMany({
     where: { id: transactionId, bookId },
-    data,
+    // Always the logged-in user — never taken from the request body
+    data: { ...data, updatedByUserId: user.id },
   });
   if (result.count === 0) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
 

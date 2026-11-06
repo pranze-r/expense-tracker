@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { createBookLocal, pullBooks } from "@/lib/sync";
-import { createClient } from "@/lib/supabase/client";
+import { fetchProfile, setCachedProfile, type Profile } from "@/lib/profile";
+import UsernameDialog from "@/components/UsernameDialog";
 import BookOptionsDialog from "@/components/BookOptionsDialog";
 import MembersDialog from "@/components/MembersDialog";
 
@@ -15,7 +16,8 @@ export default function BooksPage() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [showNewBook, setShowNewBook] = useState(false);
-  const [email, setEmail] = useState<string | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [showUsername, setShowUsername] = useState(false);
   const [optionsBookId, setOptionsBookId] = useState<string | null>(null);
 
   const books = useLiveQuery(
@@ -43,11 +45,16 @@ export default function BooksPage() {
       })
       .finally(() => setInitialSyncDone(true));
 
-    // Only for showing your email: read the saved session from this device
-    // instead of asking the login server over the network.
-    const supabase = createClient();
-    supabase.auth.getSession().then(({ data }) => setEmail(data.session?.user?.email ?? null));
+    // Your public username (cached on this device for offline use). If you
+    // haven't picked one yet, ask once per visit.
+    fetchProfile().then((p) => {
+      if (p === "unauthorized" || !p) return;
+      setProfile(p);
+      if (!p.username) setShowUsername(true);
+    });
   }, [router]);
+
+  const closeUsername = useCallback(() => setShowUsername(false), []);
 
   // While the popup is open: Escape closes it, and the page behind
   // doesn't scroll underneath it.
@@ -82,6 +89,7 @@ export default function BooksPage() {
 
   async function logout() {
     await fetch("/api/auth/signout", { method: "POST" });
+    setCachedProfile(null);
     router.push("/login");
     router.refresh();
   }
@@ -98,10 +106,20 @@ export default function BooksPage() {
           <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink transition">
             <span className="font-mono">←</span> Home
           </Link>
-          {email && (
-            <button onClick={logout} className="text-xs text-muted hover:text-rust transition font-mono">
-              {email} · Log out
-            </button>
+          {profile && (
+            <div className="flex items-center gap-2 text-xs font-mono">
+              <button
+                onClick={() => setShowUsername(true)}
+                className="text-muted hover:text-ink transition max-w-[9rem] truncate"
+                aria-label="Change username"
+              >
+                {profile.username ? `@${profile.username}` : "Set username"}
+              </button>
+              <span className="text-line">·</span>
+              <button onClick={logout} className="text-muted hover:text-rust transition">
+                Log out
+              </button>
+            </div>
           )}
         </div>
         <div className="flex items-end justify-between gap-3">
@@ -187,6 +205,14 @@ export default function BooksPage() {
           </ul>
         )}
       </div>
+
+      {showUsername && profile && (
+        <UsernameDialog
+          initial={profile.username}
+          onClose={closeUsername}
+          onSaved={(p) => setProfile(p)}
+        />
+      )}
 
       {optionsBook && <BookOptionsDialog book={optionsBook} onClose={closeOptions} />}
 

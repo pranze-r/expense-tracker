@@ -10,11 +10,14 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
-    "dexie": "^4.0.10",
-    "dexie-react-hooks": "^1.1.7",
     "@prisma/client": "^5.19.1",
     "@supabase/ssr": "^0.5.1",
     "@supabase/supabase-js": "^2.45.4",
+    "dexie": "^4.0.10",
+    "dexie-react-hooks": "^1.1.7",
+    "exceljs": "^4.4.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "next": "15.5.22",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

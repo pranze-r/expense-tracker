@@ -15,10 +15,12 @@ import {
   pullCategories,
   pullTransactions,
 } from "@/lib/sync";
+import { fetchProfile, getCachedProfile, personLabel } from "@/lib/profile";
 import BookOptionsDialog from "@/components/BookOptionsDialog";
 import MembersDialog from "@/components/MembersDialog";
 import CategoryPicker from "@/components/CategoryPicker";
 import CategoriesDialog from "@/components/CategoriesDialog";
+import ExportDialog from "@/components/ExportDialog";
 
 // 1,23,456.50 — Indian digit grouping, always two decimals
 function formatMoney(n: number) {
@@ -61,6 +63,8 @@ export default function BookDetailPage() {
   const closeOptions = useCallback(() => setShowOptions(false), []);
   const [showMembers, setShowMembers] = useState(false);
   const closeMembers = useCallback(() => setShowMembers(false), []);
+  const [showExport, setShowExport] = useState(false);
+  const closeExport = useCallback(() => setShowExport(false), []);
   const [showCategories, setShowCategories] = useState(false);
   const closeCategories = useCallback(() => setShowCategories(false), []);
 
@@ -70,6 +74,16 @@ export default function BookDetailPage() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [entryDate, setEntryDate] = useState(() => toDateInput(new Date()));
   const [adding, setAdding] = useState(false);
+  // Your own id, to mark your entries "(you)" — read after mount (it lives in
+  // this device's storage, which the server render can't see)
+  const [myId, setMyId] = useState<string | null>(null);
+  useEffect(() => {
+    setMyId(getCachedProfile()?.id ?? null);
+    // Also refreshes the cached copy, which new entries are stamped from
+    fetchProfile().then((p) => {
+      if (p && p !== "unauthorized") setMyId(p.id);
+    });
+  }, []);
   // Day groups the user has folded away (keys like "2026-10-20")
   const [collapsedDays, setCollapsedDays] = useState<Set<string>>(new Set());
 
@@ -231,6 +245,14 @@ export default function BookDetailPage() {
             <span className="font-mono">←</span> All books
           </Link>
           <div className="flex items-center gap-2">
+            {book && (
+              <button
+                onClick={() => setShowExport(true)}
+                className="h-8 px-3 text-sm text-muted border border-line rounded-md hover:text-ink transition"
+              >
+                Export
+              </button>
+            )}
             {book && (
               <button
                 onClick={() => setShowMembers(true)}
@@ -446,6 +468,18 @@ export default function BookDetailPage() {
                               {categoryNames.get(t.categoryId)}
                             </p>
                           )}
+                          {(() => {
+                            const added = personLabel(t.createdById, t.createdByName, myId);
+                            const edited = personLabel(t.updatedById, t.updatedByName, myId);
+                            if (!added && !edited) return null;
+                            return (
+                              <p className="font-mono text-[11px] text-muted mt-0.5">
+                                {added && <>Added by {added}</>}
+                                {added && edited && " · "}
+                                {edited && <>Edited by {edited}</>}
+                              </p>
+                            );
+                          })()}
                         </div>
                       </div>
                       <p
@@ -469,6 +503,15 @@ export default function BookDetailPage() {
 
       {showMembers && book && (
         <MembersDialog book={book} onClose={closeMembers} onLeft={() => router.push("/books")} />
+      )}
+
+      {showExport && book && (
+        <ExportDialog
+          bookName={book.name}
+          transactions={transactions ?? []}
+          categoryNames={categoryNames}
+          onClose={closeExport}
+        />
       )}
 
       {showCategories && (

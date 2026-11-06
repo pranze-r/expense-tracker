@@ -32,6 +32,12 @@ export interface LocalTransaction {
   date: string;
   categoryId: string | null;
   categoryName: string | null;
+  // Who added / last edited the entry. Entries saved before this existed
+  // have no value here, which the UI treats the same as "unknown".
+  createdById?: string | null;
+  createdByName?: string | null;
+  updatedById?: string | null;
+  updatedByName?: string | null;
   createdAt: string;
   updatedAt: string;
   syncStatus: SyncStatus;

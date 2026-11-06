@@ -22,7 +22,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
 
   const members = await prisma.bookMember.findMany({
     where: { bookId },
-    include: { user: { select: { email: true, name: true } } },
+    include: { user: { select: { email: true, username: true } } },
     orderBy: { joinedAt: "asc" },
   });
 
@@ -31,7 +31,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
     .map((m) => ({
       userId: m.userId,
       email: m.user.email,
-      name: m.user.name,
+      username: m.user.username,
       role: m.role,
       joinedAt: m.joinedAt,
       isMe: m.userId === user.id,
