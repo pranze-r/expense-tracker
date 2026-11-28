@@ -36,6 +36,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     note?: string | null;
     categoryId?: string | null;
     date?: Date;
+    position?: number;
   } = {};
   if (typeof body.amount === "number") data.amount = body.amount;
   if (body.type === "DEBIT" || body.type === "CREDIT") data.type = body.type;
@@ -49,6 +50,10 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     data.date = date;
   }
 
+  if (typeof body.position === "number" && Number.isFinite(body.position)) {
+    data.position = body.position;
+  }
+
   if (typeof data.categoryId === "string") {
     const category = await prisma.category.findFirst({ where: { id: data.categoryId, bookId } });
     if (!category) {
@@ -56,10 +61,14 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     }
   }
 
+  const keys = Object.keys(data);
+  const isReorderOnly = keys.length > 0 && keys.every((k) => k === "position");
+
   const result = await prisma.transaction.updateMany({
     where: { id: transactionId, bookId },
-    // Always the logged-in user — never taken from the request body
-    data: { ...data, updatedByUserId: user.id },
+    // Always the logged-in user — never taken from the request body.
+    // Just moving an entry up or down isn't an edit, so it isn't recorded as one.
+    data: isReorderOnly ? data : { ...data, updatedByUserId: user.id },
   });
   if (result.count === 0) return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
 

@@ -30,6 +30,9 @@ export interface LocalTransaction {
   type: TransactionType;
   note: string | null;
   date: string;
+  // Where the entry sits within its day, top to bottom (see entryOrder.ts).
+  // Missing on entries cached before this existed — filled in on the next sync.
+  position?: number;
   categoryId: string | null;
   categoryName: string | null;
   // Who added / last edited the entry. Entries saved before this existed

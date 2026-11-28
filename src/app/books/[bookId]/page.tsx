@@ -1,9 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { db, type TransactionType } from "@/lib/db";
 import {
   addStarterCategories,
@@ -11,11 +27,14 @@ import {
   createTransactionLocal,
   editTransactionLocal,
   deleteTransactionLocal,
+  reorderTransactionsLocal,
   pullBooks,
   pullCategories,
   pullTransactions,
 } from "@/lib/sync";
 import { fetchProfile, getCachedProfile, personLabel } from "@/lib/profile";
+import { compareWithinDay, localDayKey, positionsAfterMove } from "@/lib/entryOrder";
+import SortableEntry from "@/components/SortableEntry";
 import BookOptionsDialog from "@/components/BookOptionsDialog";
 import MembersDialog from "@/components/MembersDialog";
 import CategoryPicker from "@/components/CategoryPicker";
@@ -87,6 +106,15 @@ export default function BookDetailPage() {
   // Day groups the user has folded away (keys like "2026-10-20")
   const [collapsedDays, setCollapsedDays] = useState<Set<string>>(new Set());
 
+  // Drag by the handle only. The small distance stops a tap from starting a drag.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+  // A just-dropped entry stays where it was dropped while the saved order
+  // catches up, so it doesn't flicker back for a moment
+  const [positionOverride, setPositionOverride] = useState<Record<string, number>>({});
+
   // undefined = still loading, null = this book isn't here (deleted, or no access)
   const book = useLiveQuery(async () => (await db?.books.get(bookId)) ?? null, [bookId]);
   const transactions = useLiveQuery(
@@ -98,6 +126,9 @@ export default function BookDetailPage() {
         .sortBy("date") ?? [],
     [bookId]
   );
+  useEffect(() => {
+    setPositionOverride((prev) => (Object.keys(prev).length ? {} : prev));
+  }, [transactions]);
   const [initialSyncDone, setInitialSyncDone] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editAmount, setEditAmount] = useState("");
@@ -194,14 +225,23 @@ export default function BookDetailPage() {
   const loading = transactions === undefined || (transactions.length === 0 && !initialSyncDone);
   const updating = !initialSyncDone && (transactions?.length ?? 0) > 0;
 
-  const list = transactions ?? [];
+  // Newest day first; within each day, the order the person arranged
+  // (top to bottom = the order things happened).
+  const list = useMemo(() => {
+    const keyed = (transactions ?? []).map((t) => ({
+      t: t.id in positionOverride ? { ...t, position: positionOverride[t.id] } : t,
+      key: localDayKey(t.date),
+    }));
+    keyed.sort((a, b) => b.key.localeCompare(a.key) || compareWithinDay(a.t, b.t));
+    return keyed.map((k) => k.t);
+  }, [transactions, positionOverride]);
   // Entries saved before debit/credit existed have no type — those were
   // all expenses, so anything that isn't an explicit CREDIT counts as out.
   const totalIn = list.filter((t) => t.type === "CREDIT").reduce((sum, t) => sum + t.amount, 0);
   const totalOut = list.filter((t) => t.type !== "CREDIT").reduce((sum, t) => sum + t.amount, 0);
   const balance = totalIn - totalOut;
 
-  // Entries arrive newest-first; bucket them by calendar day, keeping that order.
+  // Entries are already sorted (newest day first); bucket them by calendar day.
   const dayGroups: { key: string; items: typeof list; net: number }[] = [];
   for (const t of list) {
     const key = toDateInput(new Date(t.date));
@@ -212,6 +252,19 @@ export default function BookDetailPage() {
     }
     group.items.push(t);
     group.net += t.type === "CREDIT" ? t.amount : -t.amount;
+  }
+
+  async function handleDragEnd(items: typeof list, e: DragEndEvent) {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const from = items.findIndex((t) => t.id === active.id);
+    const to = items.findIndex((t) => t.id === over.id);
+    if (from < 0 || to < 0) return;
+
+    const changes = positionsAfterMove(arrayMove(items, from, to), String(active.id));
+    if (Object.keys(changes).length === 0) return;
+    setPositionOverride((prev) => ({ ...prev, ...changes }));
+    await reorderTransactionsLocal(bookId, changes);
   }
 
   function toggleDay(key: string) {
@@ -388,6 +441,14 @@ export default function BookDetailPage() {
                     </span>
                   </button>
                   {!collapsed && (
+                    <DndContext
+                      id={`day-${g.key}`}
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+                      onDragEnd={(e) => handleDragEnd(g.items, e)}
+                    >
+                    <SortableContext items={g.items.map((t) => t.id)} strategy={verticalListSortingStrategy}>
                     <ul className="pt-2 space-y-2">
                       {g.items.map((t) =>
                   editingId === t.id ? (
@@ -452,14 +513,20 @@ export default function BookDetailPage() {
                       </div>
                     </li>
                   ) : (
-                    <li
+                    <SortableEntry
                       key={t.id}
+                      id={t.id}
+                      // Only while nothing is being edited, and only if there's something to reorder
+                      canDrag={canEditEntries && g.items.length > 1 && editingId === null}
                       onClick={canEditEntries ? () => startEditing(t) : undefined}
                       className={`bg-white border border-line rounded-lg px-3 py-3 flex justify-between items-center ${
                         canEditEntries ? "cursor-pointer active:bg-ledger-light/40 transition" : ""
                       }`}
                     >
+                      {(handle) => (
+                      <>
                       <div className="flex items-center gap-2 min-w-0">
+                        {handle}
                         <SyncDot status={t.syncStatus} />
                         <div className="min-w-0">
                           <p className="text-ink text-sm break-words">{t.note || "Untitled"}</p>
@@ -489,10 +556,14 @@ export default function BookDetailPage() {
                       >
                         {t.type === "CREDIT" ? "+" : "−"}₹{formatMoney(t.amount)}
                       </p>
-                    </li>
+                      </>
+                      )}
+                    </SortableEntry>
                   )
                       )}
                     </ul>
+                    </SortableContext>
+                    </DndContext>
                   )}
                 </section>
               );

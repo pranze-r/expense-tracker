@@ -10,6 +10,7 @@ import {
   type OutboxItem,
   type TransactionType,
 } from "./db";
+import { bottomPosition } from "./entryOrder";
 import { getCachedProfile } from "./profile";
 
 function nowIso() {
@@ -158,6 +159,8 @@ export async function createTransactionLocal(
   const id = newId();
   const timestamp = nowIso();
   const me = getCachedProfile();
+  // New entries go to the bottom of their day (the order things happened in)
+  const position = bottomPosition(await db.transactions.where("bookId").equals(bookId).toArray());
 
   const transaction: LocalTransaction = {
     id,
@@ -166,6 +169,7 @@ export async function createTransactionLocal(
     type: input.type,
     note: input.note,
     date: input.date,
+    position,
     categoryId: input.categoryId,
     categoryName: null,
     // The server stamps the real author when this syncs; this is just so your
@@ -189,7 +193,7 @@ export async function createTransactionLocal(
     entityId: id,
     method: "POST",
     url: `/api/books/${bookId}/transactions`,
-    payload: { id, ...input },
+    payload: { id, ...input, position },
     createdAt: timestamp,
     attempts: 0,
   });
@@ -207,10 +211,17 @@ export async function editTransactionLocal(
     note?: string | null;
     categoryId?: string | null;
     date?: string;
+    position?: number;
   }
 ) {
   if (!db) return;
   const timestamp = nowIso();
+
+  // An entry moved to a different day lands at the bottom of that day
+  if (updates.date && updates.position === undefined) {
+    const all = await db.transactions.where("bookId").equals(bookId).toArray();
+    updates = { ...updates, position: bottomPosition(all) };
+  }
 
   const pendingCreate = await db.outbox
     .where({ entity: "transaction", entityId: id })
@@ -239,6 +250,48 @@ export async function editTransactionLocal(
       attempts: 0,
     });
   }
+
+  flushOutbox();
+}
+
+// Saves new places for entries within their day. Unlike an edit this leaves
+// the entry's content alone, so nobody is recorded as having "edited" it.
+export async function reorderTransactionsLocal(bookId: string, positions: Record<string, number>) {
+  if (!db) return;
+  const store = db;
+  const ids = Object.keys(positions);
+  if (ids.length === 0) return;
+  const timestamp = nowIso();
+
+  // One transaction, so the screen updates once with the finished order
+  await store.transaction("rw", store.transactions, store.outbox, async () => {
+    for (const id of ids) {
+      const position = positions[id];
+      const pendingCreate = await store.outbox
+        .where({ entity: "transaction", entityId: id })
+        .and((item) => item.method === "POST")
+        .first();
+
+      await store.transactions.update(id, { position, syncStatus: "pending" });
+
+      if (pendingCreate) {
+        // Not on the server yet — it will be created straight in its new place
+        await store.outbox.update(pendingCreate.id!, {
+          payload: { ...(pendingCreate.payload as object), position },
+        });
+      } else {
+        await store.outbox.add({
+          entity: "transaction",
+          entityId: id,
+          method: "PATCH",
+          url: `/api/books/${bookId}/transactions/${id}`,
+          payload: { position },
+          createdAt: timestamp,
+          attempts: 0,
+        });
+      }
+    }
+  });
 
   flushOutbox();
 }
@@ -485,6 +538,7 @@ const sameTransaction = (a: LocalTransaction, b: LocalTransaction) =>
   a.type === b.type &&
   a.note === b.note &&
   a.date === b.date &&
+  a.position === b.position &&
   a.categoryId === b.categoryId &&
   (a.createdById ?? null) === (b.createdById ?? null) &&
   (a.createdByName ?? null) === (b.createdByName ?? null) &&
@@ -639,6 +693,7 @@ async function pullTransactionsNow(bookId: string): Promise<PullResult> {
       type: TransactionType;
       note: string | null;
       date: string;
+      position?: number;
       createdAt: string;
       updatedAt: string;
       categoryId: string | null;
@@ -665,6 +720,7 @@ async function pullTransactionsNow(bookId: string): Promise<PullResult> {
           type: t.type ?? "DEBIT",
           note: t.note,
           date: t.date,
+          position: t.position,
           categoryId: t.categoryId ?? null,
           categoryName: null, // shown from the local categories list instead
           createdById: t.createdById ?? null,

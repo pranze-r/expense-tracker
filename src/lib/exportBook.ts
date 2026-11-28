@@ -5,6 +5,7 @@
 
 import type { LocalTransaction } from "./db";
 import { personLabel } from "./profile";
+import { compareForLedger } from "./entryOrder";
 
 // ---------- Period ----------
 
@@ -103,10 +104,9 @@ export function buildReport(input: {
 }): Report {
   const { range } = input;
 
-  // Oldest first, like a ledger
-  const all = [...input.transactions].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)
-  );
+  // Oldest day first, like a ledger — and within a day, in the order the
+  // entries were arranged on the book page (the running balance follows it)
+  const all = [...input.transactions].sort(compareForLedger);
   const signed = (t: LocalTransaction) => (t.type === "CREDIT" ? t.amount : -t.amount);
 
   // Entries before the period roll into an opening balance

@@ -28,6 +28,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
       type: true,
       note: true,
       date: true,
+      position: true,
       createdAt: true,
       updatedAt: true,
       categoryId: true,
@@ -90,12 +91,23 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: "Invalid date" }, { status: 400 });
   }
 
+  // Where the entry sits within its day. Older versions of the app don't send
+  // one — those entries go to the bottom, which is where a new entry belongs.
+  let position: number;
+  if (typeof body.position === "number" && Number.isFinite(body.position)) {
+    position = body.position;
+  } else {
+    const last = await prisma.transaction.aggregate({ where: { bookId }, _max: { position: true } });
+    position = (last._max.position ?? 0) + 1000;
+  }
+
   const data = {
     amount: body.amount,
     // Anything other than an explicit CREDIT is stored as a DEBIT
     type: (body.type === "CREDIT" ? "CREDIT" : "DEBIT") as "CREDIT" | "DEBIT",
     note: body.note ?? null,
     date,
+    position,
     bookId,
     categoryId: body.categoryId ?? null,
     createdByUserId: user.id,

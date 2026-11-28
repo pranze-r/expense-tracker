@@ -95,6 +95,9 @@ model Transaction {
   createdByUserId String?
   // Who last edited the entry (null = never edited since it was added)
   updatedByUserId String?
+  // Where the entry sits within its day, top to bottom (lower = higher up).
+  // Only ever compared between entries of the same day.
+  position        Float           @default(0)
   book            Book            @relation(fields: [bookId], references: [id], onDelete: Cascade)
   bookId          String
   category        Category?       @relation(fields: [categoryId], references: [id])
