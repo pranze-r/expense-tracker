@@ -48,6 +48,35 @@ export function bottomPosition(entries: { position?: number }[]): number {
   return max === null ? POSITION_STEP : max + POSITION_STEP;
 }
 
+// Which slot a timestamp belongs in, among one day's entries in their current
+// order: just after the last entry that happened no later. (Entries the person
+// arranged by hand aren't necessarily in time order — this still picks a
+// sensible, predictable spot.)
+export function slotIndexByTime(dayInOrder: { date: string }[], iso: string): number {
+  let index = 0;
+  dayInOrder.forEach((e, i) => {
+    if (e.date <= iso) index = i + 1; // ISO timestamps compare correctly as text
+  });
+  return index;
+}
+
+// Position changes needed to put `entry` into its day by time. `sameDay` is
+// every entry already on that day (the entry itself is ignored if it's in
+// there). Returns {} when it is the only entry that day.
+export function positionsForTimedEntry(
+  sameDay: Ordered[],
+  entry: { id: string; date: string; createdAt: string }
+): Record<string, number> {
+  const others = sameDay.filter((e) => e.id !== entry.id).sort(compareWithinDay);
+  const at = slotIndexByTime(others, entry.date);
+  const ordered: Ordered[] = [
+    ...others.slice(0, at),
+    { ...entry, position: undefined },
+    ...others.slice(at),
+  ];
+  return positionsAfterMove(ordered, entry.id);
+}
+
 // `ordered` is one day's entries in their NEW order, with `movedId` already
 // in its new slot. Returns the position changes to save: normally just the
 // moved entry; the whole day if there is no room left between its neighbours.
@@ -58,7 +87,8 @@ export function positionsAfterMove(ordered: Ordered[], movedId: string): Record<
   const prev = ordered[i - 1];
   const next = ordered[i + 1];
 
-  if (ordered.every((e) => isNum(e.position))) {
+  // Only the other entries need a usable position (the moved one may be brand new)
+  if (ordered.every((e) => e.id === movedId || isNum(e.position))) {
     if (prev && next) {
       const gap = next.position! - prev.position!;
       if (gap > MIN_GAP) return { [movedId]: prev.position! + gap / 2 };

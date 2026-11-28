@@ -34,6 +34,7 @@ import {
 } from "@/lib/sync";
 import { fetchProfile, getCachedProfile, personLabel } from "@/lib/profile";
 import { compareWithinDay, localDayKey, positionsAfterMove } from "@/lib/entryOrder";
+import { dayTimeToIso, formatTime, isPinnedNoon, toTimeInput } from "@/lib/entryTime";
 import SortableEntry from "@/components/SortableEntry";
 import BookOptionsDialog from "@/components/BookOptionsDialog";
 import MembersDialog from "@/components/MembersDialog";
@@ -52,13 +53,7 @@ function toDateInput(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-// Picked day -> ISO timestamp. Today keeps the current time (so same-day
-// entries stay in the order they were added); other days are pinned to local
-// noon so timezone shifts can never move the entry to a neighbouring day.
-function dateInputToIso(value: string) {
-  if (!value || value === toDateInput(new Date())) return new Date().toISOString();
-  return new Date(`${value}T12:00:00`).toISOString();
-}
+
 
 // "Today" / "Yesterday" / "Mon, 20 Oct 2026" for a day key like "2026-10-20"
 function dayLabel(key: string) {
@@ -92,6 +87,8 @@ export default function BookDetailPage() {
   const [type, setType] = useState<TransactionType>("DEBIT");
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [entryDate, setEntryDate] = useState(() => toDateInput(new Date()));
+  // Optional — left blank, the entry gets the current time
+  const [entryTime, setEntryTime] = useState("");
   const [adding, setAdding] = useState(false);
   // Your own id, to mark your entries "(you)" — read after mount (it lives in
   // this device's storage, which the server render can't see)
@@ -137,6 +134,8 @@ export default function BookDetailPage() {
   const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
   const [editDate, setEditDate] = useState("");
   const [editOriginalDate, setEditOriginalDate] = useState("");
+  const [editTime, setEditTime] = useState("");
+  const [editOriginalTime, setEditOriginalTime] = useState("");
 
   const categories = useLiveQuery(
     async () =>
@@ -168,19 +167,27 @@ export default function BookDetailPage() {
     if (isNaN(parsed) || parsed <= 0) return;
 
     setAdding(true);
-    await createTransactionLocal(bookId, {
-      amount: parsed,
-      type,
-      note: note.trim() || null,
-      date: dateInputToIso(entryDate),
-      categoryId: stillExists(categoryId),
-    });
+    await createTransactionLocal(
+      bookId,
+      {
+        amount: parsed,
+        type,
+        note: note.trim() || null,
+        date: dayTimeToIso(entryDate, entryTime),
+        categoryId: stillExists(categoryId),
+      },
+      // A time you typed places the entry among that day's entries by time;
+      // left blank it simply goes to the bottom (the latest)
+      { slotByTime: !!entryTime }
+    );
     setAmount("");
+    setEntryTime(""); // each entry gets its own time
     setNote("");
     setCategoryId(null);
     setAdding(false);
     // `type` and the date stay as chosen — back-filling several entries for
-    // the same day (or logging several debits in a row) is common
+    // the same day (or logging several debits in a row) is common. The time
+    // is cleared, since each entry usually has its own.
   }
 
   function startEditing(t: {
@@ -195,6 +202,10 @@ export default function BookDetailPage() {
     const day = toDateInput(new Date(t.date));
     setEditDate(day);
     setEditOriginalDate(day);
+    // Entries pinned to noon before times existed have no real time to show
+    const time = isPinnedNoon(t.date) ? "" : toTimeInput(t.date);
+    setEditTime(time);
+    setEditOriginalTime(time);
     setEditCategoryId(t.categoryId ?? null);
     setEditAmount(String(t.amount));
     setEditNote(t.note ?? "");
@@ -209,8 +220,11 @@ export default function BookDetailPage() {
       type: editType,
       note: editNote.trim() || null,
       categoryId: stillExists(editCategoryId),
-      // Only touch the date if it was changed, so the entry keeps its time
-      ...(editDate && editDate !== editOriginalDate ? { date: dateInputToIso(editDate) } : {}),
+            // Only touch the date/time if one was changed, so otherwise the entry
+      // keeps its exact original timestamp
+      ...((editDate && editDate !== editOriginalDate) || editTime !== editOriginalTime
+        ? { date: dayTimeToIso(editDate || editOriginalDate, editTime) }
+        : {}),
     });
     setEditingId(null);
   }
@@ -365,14 +379,25 @@ export default function BookDetailPage() {
               className="min-w-0 flex-1 border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
             />
           </div>
-          <input
-            type="date"
-            required
-            aria-label="Date"
-            value={entryDate}
-            onChange={(e) => setEntryDate(e.target.value)}
-            className="w-full border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
-          />
+          <div className="flex gap-2">
+            <input
+              type="date"
+              required
+              aria-label="Date"
+              value={entryDate}
+              onChange={(e) => setEntryDate(e.target.value)}
+              className="min-w-0 flex-1 border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+            />
+            <input
+              type="time"
+              aria-label="Time (optional — blank uses the current time)"
+              title="Time (optional — blank uses the current time)"
+              value={entryTime}
+              onChange={(e) => setEntryTime(e.target.value)}
+              className="min-w-0 flex-1 border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+            />
+          </div>
+          <p className="-mt-1 text-xs text-muted">Time is optional — leave it blank to use the current time.</p>
           <CategoryPicker
             categories={categoryList}
             value={stillExists(categoryId)}
@@ -472,13 +497,22 @@ export default function BookDetailPage() {
                           className="min-w-0 flex-1 border border-line bg-white rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
                         />
                       </div>
-                      <input
-                        type="date"
-                        aria-label="Date"
-                        value={editDate}
-                        onChange={(e) => setEditDate(e.target.value)}
-                        className="w-full mb-2 border border-line bg-white rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
-                      />
+                      <div className="flex gap-2 mb-2">
+                        <input
+                          type="date"
+                          aria-label="Date"
+                          value={editDate}
+                          onChange={(e) => setEditDate(e.target.value)}
+                          className="min-w-0 flex-1 border border-line bg-white rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                        />
+                        <input
+                          type="time"
+                          aria-label="Time"
+                          value={editTime}
+                          onChange={(e) => setEditTime(e.target.value)}
+                          className="min-w-0 flex-1 border border-line bg-white rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                        />
+                      </div>
                       <div className="mb-3">
                         <CategoryPicker
                           compact
@@ -530,11 +564,16 @@ export default function BookDetailPage() {
                         <SyncDot status={t.syncStatus} />
                         <div className="min-w-0">
                           <p className="text-ink text-sm break-words">{t.note || "Untitled"}</p>
-                          {t.categoryId && categoryNames.get(t.categoryId) && (
-                            <p className="font-mono text-xs text-muted mt-0.5">
-                              {categoryNames.get(t.categoryId)}
-                            </p>
-                          )}
+                          {(() => {
+                            const parts = [
+                              isPinnedNoon(t.date) ? null : formatTime(t.date),
+                              t.categoryId ? categoryNames.get(t.categoryId) : null,
+                            ].filter(Boolean);
+                            if (parts.length === 0) return null;
+                            return (
+                              <p className="font-mono text-xs text-muted mt-0.5">{parts.join(" · ")}</p>
+                            );
+                          })()}
                           {(() => {
                             const added = personLabel(t.createdById, t.createdByName, myId);
                             const edited = personLabel(t.updatedById, t.updatedByName, myId);

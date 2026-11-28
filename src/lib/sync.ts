@@ -10,7 +10,7 @@ import {
   type OutboxItem,
   type TransactionType,
 } from "./db";
-import { bottomPosition } from "./entryOrder";
+import { bottomPosition, localDayKey, positionsForTimedEntry } from "./entryOrder";
 import { getCachedProfile } from "./profile";
 
 function nowIso() {
@@ -153,14 +153,29 @@ export async function createTransactionLocal(
     note: string | null;
     date: string;
     categoryId: string | null;
-  }
+  },
+  options?: { slotByTime?: boolean }
 ): Promise<string> {
   if (!db) throw new Error("Local database unavailable");
   const id = newId();
   const timestamp = nowIso();
   const me = getCachedProfile();
-  // New entries go to the bottom of their day (the order things happened in)
-  const position = bottomPosition(await db.transactions.where("bookId").equals(bookId).toArray());
+  // New entries go to the bottom of their day (the order things happened in) —
+  // unless the person chose a time, then it slots in among that day's entries
+  // by time. (Rarely, there's no room left between two entries and the day is
+  // renumbered; `shifted` holds those other entries' new places.)
+  const existing = await db.transactions.where("bookId").equals(bookId).toArray();
+  let position = bottomPosition(existing);
+  let shifted: Record<string, number> = {};
+  if (options?.slotByTime) {
+    const sameDay = existing.filter((t) => localDayKey(t.date) === localDayKey(input.date));
+    const changes = positionsForTimedEntry(sameDay, { id, date: input.date, createdAt: timestamp });
+    if (changes[id] !== undefined) {
+      position = changes[id];
+      delete changes[id];
+      shifted = changes;
+    }
+  }
 
   const transaction: LocalTransaction = {
     id,
@@ -198,6 +213,8 @@ export async function createTransactionLocal(
     attempts: 0,
   });
 
+  if (Object.keys(shifted).length > 0) await reorderTransactionsLocal(bookId, shifted);
+
   flushOutbox();
   return id;
 }
@@ -217,10 +234,21 @@ export async function editTransactionLocal(
   if (!db) return;
   const timestamp = nowIso();
 
-  // An entry moved to a different day lands at the bottom of that day
+  // An entry given a new day or time slots into that day by its time
+  let shifted: Record<string, number> = {};
   if (updates.date && updates.position === undefined) {
     const all = await db.transactions.where("bookId").equals(bookId).toArray();
-    updates = { ...updates, position: bottomPosition(all) };
+    const self = all.find((t) => t.id === id);
+    const sameDay = all.filter((t) => localDayKey(t.date) === localDayKey(updates.date!));
+    const changes = positionsForTimedEntry(sameDay, {
+      id,
+      date: updates.date,
+      createdAt: self?.createdAt ?? timestamp,
+    });
+    const mine = changes[id];
+    delete changes[id];
+    shifted = changes;
+    updates = { ...updates, position: mine ?? bottomPosition(all) };
   }
 
   const pendingCreate = await db.outbox
@@ -250,6 +278,8 @@ export async function editTransactionLocal(
       attempts: 0,
     });
   }
+
+  if (Object.keys(shifted).length > 0) await reorderTransactionsLocal(bookId, shifted);
 
   flushOutbox();
 }
