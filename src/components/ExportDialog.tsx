@@ -197,7 +197,7 @@ export default function ExportDialog({
           Cancel
         </button>
         <p className="text-xs text-muted mt-3">
-          The PDF shows Latin text only (other scripts and emoji appear as “?”). Excel keeps everything.
+          Marathi and other Indian-language text is supported in the PDF. Emoji may not appear in the PDF; Excel keeps everything.
         </p>
       </div>
     </div>

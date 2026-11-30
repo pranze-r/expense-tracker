@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter, IBM_Plex_Mono } from "next/font/google";
+import { Fraunces, Inter, IBM_Plex_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import SyncProvider from "@/components/SyncProvider";
 import "./globals.css";
 
@@ -20,6 +20,13 @@ const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
   weight: ["400", "500"],
+});
+
+// Used when drawing Marathi/Hindi text into exported PDFs
+const notoDeva = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  variable: "--font-deva",
+  weight: ["400", "700"],
 });
 
 export const metadata: Metadata = {
@@ -48,7 +55,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${fraunces.variable} ${inter.variable} ${plexMono.variable} font-body bg-line min-h-screen antialiased`}
+        className={`${fraunces.variable} ${inter.variable} ${plexMono.variable} ${notoDeva.variable} font-body bg-line min-h-screen antialiased`}
       >
         <div className="max-w-md mx-auto min-h-screen bg-paper text-ink shadow-sm">
           <SyncProvider>{children}</SyncProvider>

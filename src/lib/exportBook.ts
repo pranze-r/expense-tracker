@@ -409,12 +409,100 @@ export async function buildExcel(r: Report): Promise<Blob> {
 // ---------- PDF ----------
 
 // The PDF's built-in fonts only cover Latin text (and have no ₹), so amounts
-// use "Rs." and any character outside that range is swapped for "?".
+// use "Rs.". Text in other scripts (Marathi/Hindi/Devanagari, etc.) can't be
+// written with those fonts — and jsPDF can't shape Devanagari conjuncts even
+// with a custom font — so such text is drawn by the browser onto a canvas
+// (which shapes it correctly) and placed in the PDF as a sharp image.
+const LATIN_OK = /^[\n\u0020-\u007E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20B9]*$/;
+const needsImage = (s: string) => !LATIN_OK.test(s);
+
 const pdfSafe = (s: string) =>
   s
     .replace(/₹/g, "Rs.")
-    // one "?" per unsupported character (the u flag keeps emoji to a single one)
+    // anything still unsupported (only used for short, rarely non-Latin text)
     .replace(/[^\n\u0020-\u007E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026]/gu, "?");
+
+interface TextImage {
+  url: string;
+  w: number; // mm
+  h: number; // mm
+}
+
+const PX_PER_MM = 12; // ~300 dpi
+const PT_TO_MM = 0.3528;
+
+async function fontStack(weight: "400" | "700", sizePx: number) {
+  const css = getComputedStyle(document.body).getPropertyValue("--font-deva").trim();
+  const family = [css, '"Noto Sans Devanagari"', '"Nirmala UI"', "Mangal", '"Kohinoor Devanagari"', "sans-serif"]
+    .filter(Boolean)
+    .join(", ");
+  try {
+    // make sure the web font is actually loaded before measuring/drawing
+    await document.fonts.load(`${weight} ${sizePx}px ${family}`, "अआक्षज्ञ");
+  } catch {
+    /* fall back to whatever the device has */
+  }
+  return family;
+}
+
+// Draws (and word-wraps) text onto a transparent canvas, `widthMm` wide.
+async function rasterText(
+  text: string,
+  widthMm: number,
+  fontPt: number,
+  opts: { bold?: boolean; color: string; align?: "left" | "right" } = { color: INK }
+): Promise<TextImage> {
+  const weight = opts.bold ? "700" : "400";
+  const sizePx = fontPt * PT_TO_MM * PX_PER_MM;
+  const lineH = sizePx * 1.5; // Devanagari needs generous line height for matras
+  const family = await fontStack(weight, sizePx);
+  const font = `${weight} ${sizePx}px ${family}`;
+  const maxW = Math.max(1, widthMm * PX_PER_MM);
+
+  const measure = document.createElement("canvas").getContext("2d")!;
+  measure.font = font;
+
+  const lines: string[] = [];
+  for (const para of text.split("\n")) {
+    let line = "";
+    for (const word of para.split(/(\s+)/)) {
+      if (!word) continue;
+      if (measure.measureText(line + word).width <= maxW) {
+        line += word;
+        continue;
+      }
+      if (line.trim()) lines.push(line.trimEnd());
+      line = "";
+      // a single word wider than the column: break it by character
+      if (measure.measureText(word).width > maxW) {
+        for (const ch of Array.from(word)) {
+          if (measure.measureText(line + ch).width > maxW && line) {
+            lines.push(line);
+            line = "";
+          }
+          line += ch;
+        }
+      } else {
+        line = word.trimStart();
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(maxW);
+  canvas.height = Math.ceil(lineH * lines.length);
+  const ctx = canvas.getContext("2d")!;
+  ctx.font = font;
+  ctx.fillStyle = `#${opts.color}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = opts.align === "right" ? "right" : "left";
+  lines.forEach((ln, i) => {
+    ctx.fillText(ln, opts.align === "right" ? canvas.width : 0, lineH * i + lineH / 2);
+  });
+
+  return { url: canvas.toDataURL("image/png"), w: canvas.width / PX_PER_MM, h: canvas.height / PX_PER_MM };
+}
 
 export async function buildPdf(r: Report): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
@@ -430,13 +518,33 @@ export async function buildPdf(r: Report): Promise<Blob> {
     parseInt(hex.slice(4, 6), 16),
   ];
 
+  // A table cell: plain text when Latin, otherwise a rendered image of the text
+  type PdfCell = string | { content: string; styles: { minCellHeight: number }; img: TextImage };
+  const makeCell = async (text: string, colW: number, pad: number, color: string): Promise<PdfCell> => {
+    if (!needsImage(text)) return pdfSafe(text);
+    const img = await rasterText(text, colW - pad * 2, 8, { color });
+    return { content: "", styles: { minCellHeight: img.h + pad * 2 }, img };
+  };
+  // Draws the image of an image-cell once autoTable has laid it out
+  const drawImageCell = (data: { cell: { raw: unknown; x: number; y: number; padding: (k: "left" | "top") => number } }) => {
+    const img = (data.cell.raw as { img?: TextImage } | null)?.img;
+    if (img) doc.addImage(img.url, "PNG", data.cell.x + data.cell.padding("left"), data.cell.y + data.cell.padding("top"), img.w, img.h);
+  };
+
   // Title block
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
   doc.setTextColor(...rgb(INK));
-  const titleLines = doc.splitTextToSize(pdfSafe(r.bookName), pageW - M * 2) as string[];
-  doc.text(titleLines, M, 18);
-  let y = 18 + (titleLines.length - 1) * 7;
+  let y: number;
+  if (needsImage(r.bookName)) {
+    const img = await rasterText(r.bookName, pageW - M * 2, 18, { bold: true, color: INK });
+    doc.addImage(img.url, "PNG", M, 11, img.w, img.h);
+    y = 11 + img.h - 2;
+  } else {
+    const titleLines = doc.splitTextToSize(pdfSafe(r.bookName), pageW - M * 2) as string[];
+    doc.text(titleLines, M, 18);
+    y = 18 + (titleLines.length - 1) * 7;
+  }
 
   doc.setFontSize(11);
   doc.setTextColor(...rgb(GREEN));
@@ -483,30 +591,37 @@ export async function buildPdf(r: Report): Promise<Blob> {
       startY: y,
       margin: { left: M, right: M },
       head: [["By category", "Cash in", "Cash out", "Entries"]],
-      body: r.categories.map((c) => [
-        pdfSafe(c.name),
-        c.cashIn ? money(c.cashIn) : "",
-        c.cashOut ? money(c.cashOut) : "",
-        String(c.count),
-      ]),
+      body: await Promise.all(
+        r.categories.map(async (c) => [
+          await makeCell(c.name, pageW - M * 2 - 78, 2, INK),
+          c.cashIn ? money(c.cashIn) : "",
+          c.cashOut ? money(c.cashOut) : "",
+          String(c.count),
+        ])
+      ),
       theme: "striped",
       styles: { fontSize: 8.5, cellPadding: 2 },
       headStyles: { fillColor: rgb(GREEN), textColor: 255 },
       alternateRowStyles: { fillColor: rgb("F6F8F4") },
       columnStyles: {
-        1: { halign: "right", textColor: rgb(GREEN) },
-        2: { halign: "right", textColor: rgb(RUST) },
-        3: { halign: "right" },
+        0: { cellWidth: pageW - M * 2 - 78 },
+        1: { halign: "right", textColor: rgb(GREEN), cellWidth: 30 },
+        2: { halign: "right", textColor: rgb(RUST), cellWidth: 30 },
+        3: { halign: "right", cellWidth: 18 },
       },
       didParseCell: (data) => {
         if (data.section === "head" && data.column.index > 0) data.cell.styles.halign = "right";
+      },
+      didDrawCell: (data) => {
+        if (data.section === "body" && data.column.index === 0) drawImageCell(data);
       },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
   }
 
   // Entries
-  const body: string[][] = [];
+  const body: PdfCell[][] = [];
+  const descW = pageW - M * 2 - 139; // the other columns are fixed (22+26+21+21+23+26)
   if (r.hasOpening) body.push(["", "Opening balance", "", "", "", money(r.opening), ""]);
   for (const e of r.entries) {
     const by = e.addedBy
@@ -518,8 +633,8 @@ export async function buildPdf(r: Report): Promise<Blob> {
         : "";
     body.push([
       new Date(`${e.day}T12:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
-      pdfSafe(e.note || "Untitled"),
-      pdfSafe(e.category),
+      await makeCell(e.note || "Untitled", descW, 1.8, INK),
+      await makeCell(e.category, 26, 1.8, INK),
       e.cashIn ? money(e.cashIn) : "",
       e.cashOut ? money(e.cashOut) : "",
       money(e.balance),
@@ -546,7 +661,7 @@ export async function buildPdf(r: Report): Promise<Blob> {
       alternateRowStyles: { fillColor: rgb("F6F8F4") },
       columnStyles: {
         0: { cellWidth: 22 },
-        1: { cellWidth: "auto" },
+        1: { cellWidth: descW },
         2: { cellWidth: 26 },
         3: { halign: "right", cellWidth: 21, textColor: rgb(GREEN) },
         4: { halign: "right", cellWidth: 21, textColor: rgb(RUST) },
@@ -567,6 +682,9 @@ export async function buildPdf(r: Report): Promise<Blob> {
           data.cell.styles.textColor = rgb(MUTED);
         }
       },
+      didDrawCell: (data) => {
+        if (data.section === "body" && (data.column.index === 1 || data.column.index === 2)) drawImageCell(data);
+      },
     });
   }
 
@@ -575,9 +693,11 @@ export async function buildPdf(r: Report): Promise<Blob> {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(...rgb(MUTED));
+  const footerImg = needsImage(r.bookName) ? await rasterText(r.bookName.slice(0, 60), 110, 8, { color: MUTED }) : null;
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    doc.text(pdfSafe(r.bookName).slice(0, 60), M, pageH - 8);
+    if (footerImg) doc.addImage(footerImg.url, "PNG", M, pageH - 8 - footerImg.h / 2 - 1, footerImg.w, footerImg.h);
+    else doc.text(pdfSafe(r.bookName).slice(0, 60), M, pageH - 8);
     doc.text(`Page ${i} of ${pages}`, pageW - M, pageH - 8, { align: "right" });
   }
 
