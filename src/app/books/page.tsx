@@ -10,6 +10,7 @@ import { fetchProfile, setCachedProfile, type Profile } from "@/lib/profile";
 import UsernameDialog from "@/components/UsernameDialog";
 import BookOptionsDialog from "@/components/BookOptionsDialog";
 import MembersDialog from "@/components/MembersDialog";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function BooksPage() {
   const router = useRouter();
@@ -116,6 +117,8 @@ export default function BooksPage() {
                 {profile.username ? `@${profile.username}` : "Set username"}
               </button>
               <span className="text-line">·</span>
+              <ThemeToggle />
+              <span className="text-line">·</span>
               <button onClick={logout} className="text-muted hover:text-rust transition">
                 Log out
               </button>
@@ -141,7 +144,7 @@ export default function BooksPage() {
       <div className="px-6 mb-5">
         <Link
           href="/loans"
-          className="group flex items-center justify-between bg-white border border-line rounded-xl px-4 py-3 active:scale-[0.98] transition"
+          className="group flex items-center justify-between bg-surface border border-line rounded-xl px-4 py-3 active:scale-[0.98] transition"
         >
           <div>
             <p className="font-medium text-ink">Lend &amp; Borrow</p>
@@ -228,7 +231,7 @@ export default function BooksPage() {
             aria-modal="true"
             aria-labelledby="new-book-title"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white border border-line rounded-2xl p-6 shadow-2xl"
+            className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
           >
             <h2 id="new-book-title" className="font-display text-2xl text-ink mb-1">
               New book
@@ -255,7 +258,7 @@ export default function BooksPage() {
                 <button
                   type="button"
                   onClick={closeNewBook}
-                  className="flex-1 border border-line bg-white text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+                  className="flex-1 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
                 >
                   Cancel
                 </button>

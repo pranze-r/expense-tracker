@@ -15,7 +15,7 @@ import { dayToIso, dueText, formatDate, formatMoney, round2, summarize, toDateIn
 import LoanFormDialog from "@/components/LoanFormDialog";
 
 const smallInput =
-  "w-full border border-line bg-white rounded-lg px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger";
+  "w-full border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger";
 
 export default function LoanDetailPage() {
   const { loanId } = useParams<{ loanId: string }>();
@@ -175,7 +175,7 @@ export default function LoanDetailPage() {
       </header>
 
       <section className="px-6 mb-5" aria-label="Loan summary">
-        <div className="rounded-xl border border-line bg-white p-4">
+        <div className="rounded-xl border border-line bg-surface p-4">
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="font-mono text-[11px] tracking-[0.12em] uppercase text-muted">
@@ -220,7 +220,7 @@ export default function LoanDetailPage() {
           <h2 className="font-mono text-xs tracking-[0.15em] uppercase text-ink mb-2">
             {lent ? "Money received back" : "Money paid back"}
           </h2>
-          <form onSubmit={addPayment} className="rounded-xl border border-line bg-white p-3 flex flex-col gap-2">
+          <form onSubmit={addPayment} className="rounded-xl border border-line bg-surface p-3 flex flex-col gap-2">
             <div className="flex gap-2">
               <input
                 type="number"
@@ -259,7 +259,7 @@ export default function LoanDetailPage() {
               <button
                 type="button"
                 onClick={settleInFull}
-                className="flex-1 border border-ledger/40 text-ledger bg-white px-3 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+                className="flex-1 border border-ledger/40 text-ledger bg-surface px-3 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
               >
                 Mark fully paid
               </button>
@@ -287,7 +287,7 @@ export default function LoanDetailPage() {
           <ul className="space-y-2">
             {sortedPayments.map((p) =>
               editingId === p.id ? (
-                <li key={p.id} className="bg-white border border-ledger/40 rounded-lg p-3 flex flex-col gap-2">
+                <li key={p.id} className="bg-surface border border-ledger/40 rounded-lg p-3 flex flex-col gap-2">
                   <div className="flex gap-2">
                     <input
                       type="number"
@@ -324,14 +324,14 @@ export default function LoanDetailPage() {
                     <button
                       type="button"
                       onClick={() => removePayment(p)}
-                      className="border border-rust/40 text-rust bg-white px-3 py-2 rounded-lg text-sm active:scale-95 transition"
+                      className="border border-rust/40 text-rust bg-surface px-3 py-2 rounded-lg text-sm active:scale-95 transition"
                     >
                       Delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingId(null)}
-                      className="flex-1 border border-line bg-white text-ink px-3 py-2 rounded-lg text-sm active:scale-95 transition"
+                      className="flex-1 border border-line bg-surface text-ink px-3 py-2 rounded-lg text-sm active:scale-95 transition"
                     >
                       Cancel
                     </button>
@@ -348,7 +348,7 @@ export default function LoanDetailPage() {
                 <li
                   key={p.id}
                   onClick={() => startEditing(p)}
-                  className="bg-white border border-line rounded-lg px-3 py-3 flex justify-between items-center cursor-pointer active:bg-ledger-light/40 transition"
+                  className="bg-surface border border-line rounded-lg px-3 py-3 flex justify-between items-center cursor-pointer active:bg-ledger-light/40 transition"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

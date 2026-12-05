@@ -3,6 +3,38 @@
 @tailwind utilities;
 
 @layer base {
+  /* Theme colors as "R G B" triplets, so Tailwind can add opacity to them.
+     Light is the default; lib/theme.ts sets data-theme="dark" on <html>. */
+  :root {
+    --c-paper: 243 245 239;
+    --c-surface: 255 255 255;
+    --c-backdrop: 214 219 208;
+    --c-ink: 27 33 29;
+    --c-muted: 107 117 104;
+    --c-line: 214 219 208;
+    --c-ledger: 31 111 84;
+    --c-ledger-dark: 21 79 59;
+    --c-ledger-light: 232 240 234;
+    --c-rust: 180 83 42;
+    color-scheme: light; /* native controls (date/time pickers, scrollbars) match */
+  }
+
+  :root[data-theme="dark"] {
+    --c-paper: 17 21 18;
+    --c-surface: 26 32 28;
+    --c-backdrop: 10 13 11;
+    --c-ink: 231 236 229;
+    --c-muted: 154 165 151;
+    --c-line: 52 61 54;
+    /* Brighter greens and oranges so they stand out on a dark background;
+       text on buttons (text-paper) flips to the dark page color. */
+    --c-ledger: 79 180 143;
+    --c-ledger-dark: 168 224 202;
+    --c-ledger-light: 30 48 41;
+    --c-rust: 232 144 106;
+    color-scheme: dark;
+  }
+
   ::selection {
     background-color: theme("colors.ledger.light");
     color: theme("colors.ledger.dark");

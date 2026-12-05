@@ -1,22 +1,31 @@
 import type { Config } from "tailwindcss";
 
+// Colors are CSS variables (see globals.css) so the whole app can switch
+// between the light and dark theme. The `<alpha-value>` part keeps
+// opacity classes like `bg-ledger/10` or `ring-ledger/40` working.
+const color = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 const config: Config = {
   content: [
     "./src/**/*.{js,ts,jsx,tsx,mdx}",
   ],
+  // The theme is chosen by <html data-theme="dark"> (set in lib/theme.ts)
+  darkMode: ["selector", '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        paper: "#F3F5EF",
-        ink: "#1B211D",
+        paper: color("paper"),       // page background
+        surface: color("surface"),   // cards, inputs, dialogs
+        backdrop: color("backdrop"), // behind the phone-width column on wide screens
+        ink: color("ink"),           // main text
         ledger: {
-          DEFAULT: "#1F6F54",
-          dark: "#154F3B",
-          light: "#E8F0EA",
+          DEFAULT: color("ledger"),
+          dark: color("ledger-dark"),
+          light: color("ledger-light"),
         },
-        rust: "#B4532A",
-        line: "#D6DBD0",
-        muted: "#6B7568",
+        rust: color("rust"),
+        line: color("line"),
+        muted: color("muted"),
       },
       fontFamily: {
         display: ["var(--font-display)", "serif"],

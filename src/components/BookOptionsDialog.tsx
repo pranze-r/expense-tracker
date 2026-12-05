@@ -64,7 +64,7 @@ export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
         aria-modal="true"
         aria-labelledby="book-options-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-white border border-line rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
       >
         {confirmingDelete ? (
           <>
@@ -87,7 +87,7 @@ export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
                 type="button"
                 onClick={() => setConfirmingDelete(false)}
                 disabled={busy}
-                className="flex-1 border border-line bg-white text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition disabled:opacity-50"
+                className="flex-1 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition disabled:opacity-50"
               >
                 Cancel
               </button>

@@ -43,6 +43,7 @@ Built with Next.js, Supabase (login + Postgres), Prisma and an offline-first loc
 **Works offline, installs like an app**
 - Everything you do is saved on your device first and synced when you're back online (see [How it works](#how-it-works)).
 - Installable as a PWA — use "Add to Home Screen" in your phone's browser.
+- **Light and dark themes** — follows your phone or computer by default; tap the sun / moon / screen icon next to "Log out" on the My Books page to switch between System, Light and Dark.
 
 **Accounts**
 - Email + password sign-up with email confirmation, and a **Forgot password** flow.
@@ -325,5 +326,6 @@ Prisma downloads an engine binary during install, so you need internet access th
 
 - **Currency** is shown as ₹ with Indian digit grouping (1,23,456.50). It's fixed in the code (search for `₹` and `en-IN`) — change it there if you need another currency.
 - **Times and time zones**: entries store a full timestamp and are grouped into days using the viewing device's own time zone. Entries added before times existed were saved at 12:00 noon, so no time is shown for those until you edit them and give them one.
-- **View preferences** such as "By time" vs "My order" are saved on the device only, not shared with the book.
+- **View preferences** such as the theme (System / Light / Dark) and "By time" vs "My order" are saved on the device only, not shared with the book.
+- **Theme colors** live in one place: the `--c-…` variables at the top of `src/app/globals.css`. Change a value there to restyle the light or dark theme everywhere.
 - **Offline**: adding and editing entries, categories, books and loans works with no connection. Signing up, logging in, password resets and accepting invites need one.

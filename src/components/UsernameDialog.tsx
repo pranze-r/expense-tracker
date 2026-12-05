@@ -55,7 +55,7 @@ export default function UsernameDialog({
         aria-modal="true"
         aria-labelledby="username-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-white border border-line rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
       >
         <h2 id="username-title" className="font-display text-2xl text-ink mb-1">
           {initial ? "Change username" : "Choose a username"}
@@ -94,7 +94,7 @@ export default function UsernameDialog({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 border border-line bg-white text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+              className="flex-1 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
             >
               {initial ? "Cancel" : "Not now"}
             </button>

@@ -87,7 +87,7 @@ export default function LoansPage() {
       onClick={() => setDirection(value)}
       aria-pressed={direction === value}
       className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium border transition active:scale-95 ${
-        direction === value ? "bg-ink text-paper border-ink" : "bg-white text-ink border-line"
+        direction === value ? "bg-ink text-paper border-ink" : "bg-surface text-ink border-line"
       }`}
     >
       {label}
@@ -122,7 +122,7 @@ export default function LoansPage() {
             <p className="font-mono text-[11px] tracking-[0.12em] uppercase text-muted">You&rsquo;ll get</p>
             <p className="font-display text-2xl text-ledger mt-1">₹{formatMoney(totals.toReceive)}</p>
           </div>
-          <div className="rounded-xl border border-rust/30 bg-white px-4 py-3">
+          <div className="rounded-xl border border-rust/30 bg-surface px-4 py-3">
             <p className="font-mono text-[11px] tracking-[0.12em] uppercase text-muted">You owe</p>
             <p className="font-display text-2xl text-rust mt-1">₹{formatMoney(totals.toPay)}</p>
           </div>
@@ -216,7 +216,7 @@ function LoanCard({ loan, summary }: { loan: LocalLoan; summary: ReturnType<type
     <li>
       <Link
         href={`/loans/${loan.id}`}
-        className="block bg-white border border-line rounded-lg px-3 py-3 active:bg-ledger-light/40 transition"
+        className="block bg-surface border border-line rounded-lg px-3 py-3 active:bg-ledger-light/40 transition"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

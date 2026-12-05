@@ -100,7 +100,7 @@ export default function ExportDialog({
         aria-modal="true"
         aria-labelledby="export-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-white border border-line rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
       >
         <h2 id="export-title" className="font-display text-2xl text-ink mb-1">
           Export report
@@ -116,7 +116,7 @@ export default function ExportDialog({
               onClick={() => setPeriod(p.key)}
               aria-pressed={period === p.key}
               className={`px-2 py-2 rounded-lg text-sm border transition active:scale-95 ${
-                period === p.key ? "bg-ink text-paper border-ink" : "bg-white text-ink border-line"
+                period === p.key ? "bg-ink text-paper border-ink" : "bg-surface text-ink border-line"
               }`}
             >
               {p.label}
@@ -192,7 +192,7 @@ export default function ExportDialog({
           type="button"
           onClick={onClose}
           disabled={busy !== null}
-          className="w-full border border-line bg-white text-ink px-4 py-2.5 rounded-lg text-sm active:scale-95 transition disabled:opacity-50"
+          className="w-full border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm active:scale-95 transition disabled:opacity-50"
         >
           Cancel
         </button>

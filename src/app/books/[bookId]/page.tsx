@@ -370,13 +370,13 @@ export default function BookDetailPage() {
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="Amount"
-              className="w-28 shrink-0 border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+              className="w-28 shrink-0 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
             />
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={type === "DEBIT" ? "What was it for?" : "Where did it come from?"}
-              className="min-w-0 flex-1 border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
             />
           </div>
           <div className="flex gap-2">
@@ -386,7 +386,7 @@ export default function BookDetailPage() {
               aria-label="Date"
               value={entryDate}
               onChange={(e) => setEntryDate(e.target.value)}
-              className="min-w-0 flex-1 border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
             />
             <input
               type="time"
@@ -394,7 +394,7 @@ export default function BookDetailPage() {
               title="Time (optional — blank uses the current time)"
               value={entryTime}
               onChange={(e) => setEntryTime(e.target.value)}
-              className="min-w-0 flex-1 border border-line bg-white rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
             />
           </div>
           <p className="-mt-1 text-xs text-muted">Time is optional — leave it blank to use the current time.</p>
@@ -477,7 +477,7 @@ export default function BookDetailPage() {
                     <ul className="pt-2 space-y-2">
                       {g.items.map((t) =>
                   editingId === t.id ? (
-                    <li key={t.id} className="bg-white border border-ledger/40 rounded-lg px-3 py-3">
+                    <li key={t.id} className="bg-surface border border-ledger/40 rounded-lg px-3 py-3">
                       <div className="mb-2">
                         <TypeToggle value={editType} onChange={setEditType} compact />
                       </div>
@@ -488,13 +488,13 @@ export default function BookDetailPage() {
                           step="0.01"
                           value={editAmount}
                           onChange={(e) => setEditAmount(e.target.value)}
-                          className="w-24 shrink-0 border border-line bg-white rounded-lg px-2 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                          className="w-24 shrink-0 border border-line bg-surface rounded-lg px-2 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
                         />
                         <input
                           value={editNote}
                           onChange={(e) => setEditNote(e.target.value)}
                           placeholder="Note"
-                          className="min-w-0 flex-1 border border-line bg-white rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                          className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
                         />
                       </div>
                       <div className="flex gap-2 mb-2">
@@ -503,14 +503,14 @@ export default function BookDetailPage() {
                           aria-label="Date"
                           value={editDate}
                           onChange={(e) => setEditDate(e.target.value)}
-                          className="min-w-0 flex-1 border border-line bg-white rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                          className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
                         />
                         <input
                           type="time"
                           aria-label="Time"
                           value={editTime}
                           onChange={(e) => setEditTime(e.target.value)}
-                          className="min-w-0 flex-1 border border-line bg-white rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                          className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
                         />
                       </div>
                       <div className="mb-3">
@@ -553,7 +553,7 @@ export default function BookDetailPage() {
                       // Only while nothing is being edited, and only if there's something to reorder
                       canDrag={canEditEntries && g.items.length > 1 && editingId === null}
                       onClick={canEditEntries ? () => startEditing(t) : undefined}
-                      className={`bg-white border border-line rounded-lg px-3 py-3 flex justify-between items-center ${
+                      className={`bg-surface border border-line rounded-lg px-3 py-3 flex justify-between items-center ${
                         canEditEntries ? "cursor-pointer active:bg-ledger-light/40 transition" : ""
                       }`}
                     >
@@ -655,7 +655,7 @@ function TypeToggle({
         onClick={() => onChange(kind)}
         className={`min-w-0 flex-1 rounded-lg border-2 text-center font-medium transition ${
           compact ? "px-2 py-1.5 text-xs" : "px-3 py-2.5 text-sm"
-        } ${active ? activeClass : "border-line bg-white text-muted"}`}
+        } ${active ? activeClass : "border-line bg-surface text-muted"}`}
       >
         <span className="block whitespace-nowrap">
           {sign} {label}

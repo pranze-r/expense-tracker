@@ -75,7 +75,7 @@ export default function CategoryPicker({
               aria-pressed={selected}
               onClick={() => onChange(selected ? null : c.id)}
               className={`rounded-full border font-medium transition ${chip} ${
-                selected ? "bg-ink text-paper border-ink" : "bg-white text-ink border-line"
+                selected ? "bg-ink text-paper border-ink" : "bg-surface text-ink border-line"
               }`}
             >
               {c.name}
@@ -125,7 +125,7 @@ export default function CategoryPicker({
             }}
             placeholder="Category name"
             aria-label="New category name"
-            className="min-w-0 flex-1 border border-line bg-white rounded-lg px-3 py-1.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+            className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-1.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
           />
           <button
             type="button"

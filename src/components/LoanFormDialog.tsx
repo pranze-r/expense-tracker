@@ -112,7 +112,7 @@ export default function LoanFormDialog({
         onClick={() => setDirection(kind)}
         aria-pressed={active}
         className={`flex-1 rounded-lg border px-3 py-2.5 text-left transition active:scale-[0.98] ${
-          active ? activeClass : "border-line bg-white text-ink"
+          active ? activeClass : "border-line bg-surface text-ink"
         }`}
       >
         <span className="block text-sm font-medium">{label}</span>
@@ -131,7 +131,7 @@ export default function LoanFormDialog({
         aria-modal="true"
         aria-labelledby="loan-form-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-white border border-line rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
       >
         <h2 id="loan-form-title" className="font-display text-2xl text-ink mb-4">
           {editing ? "Edit loan" : "New loan"}
@@ -233,7 +233,7 @@ export default function LoanFormDialog({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 border border-line bg-white text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+              className="flex-1 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
             >
               Cancel
             </button>
@@ -258,7 +258,7 @@ export default function LoanFormDialog({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="flex-1 border border-line bg-white text-ink px-3 py-2 rounded-lg text-sm active:scale-95 transition"
+                    className="flex-1 border border-line bg-surface text-ink px-3 py-2 rounded-lg text-sm active:scale-95 transition"
                   >
                     Keep it
                   </button>

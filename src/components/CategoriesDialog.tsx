@@ -44,7 +44,7 @@ export default function CategoriesDialog({ bookId, categories, onClose }: Props)
         aria-modal="true"
         aria-labelledby="categories-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-white border border-line rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
       >
         <h2 id="categories-title" className="font-display text-2xl text-ink mb-1">
           Categories
@@ -78,7 +78,7 @@ export default function CategoriesDialog({ bookId, categories, onClose }: Props)
         <button
           type="button"
           onClick={onClose}
-          className="w-full mt-4 border border-line bg-white text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+          className="w-full mt-4 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
         >
           Done
         </button>
@@ -110,7 +110,7 @@ function CategoryRow({ bookId, category }: { bookId: string; category: LocalCate
           <button
             type="button"
             onClick={() => setConfirming(false)}
-            className="flex-1 border border-line bg-white text-ink px-3 py-1.5 rounded-lg text-xs font-medium"
+            className="flex-1 border border-line bg-surface text-ink px-3 py-1.5 rounded-lg text-xs font-medium"
           >
             Cancel
           </button>

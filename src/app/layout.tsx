@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, IBM_Plex_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import SyncProvider from "@/components/SyncProvider";
+import ThemeSync from "@/components/ThemeSync";
+import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -53,11 +55,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Sets the theme before the first paint, so there's no flash of the wrong one */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body
-        className={`${fraunces.variable} ${inter.variable} ${plexMono.variable} ${notoDeva.variable} font-body bg-line min-h-screen antialiased`}
+        className={`${fraunces.variable} ${inter.variable} ${plexMono.variable} ${notoDeva.variable} font-body bg-backdrop min-h-screen antialiased`}
       >
         <div className="max-w-md mx-auto min-h-screen bg-paper text-ink shadow-sm">
+          <ThemeSync />
           <SyncProvider>{children}</SyncProvider>
         </div>
       </body>

@@ -210,7 +210,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
         aria-modal="true"
         aria-labelledby="members-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm max-h-[82dvh] overflow-y-auto bg-white border border-line rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-sm max-h-[82dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 mb-1">
           <h2 id="members-title" className="font-display text-2xl text-ink">
@@ -307,7 +307,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
                         invite link they could rejoin — revoke old links below to stop that.
                       </p>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-white text-ink`}>
+                        <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-surface text-ink`}>
                           Cancel
                         </button>
                         <button
@@ -330,7 +330,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
                         become an editor, and only they can undo this.
                       </p>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-white text-ink`}>
+                        <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-surface text-ink`}>
                           Cancel
                         </button>
                         <button
@@ -364,7 +364,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
                     setInviteLink(null);
                   }}
                   className={`flex-1 rounded-lg border-2 px-3 py-1.5 text-sm font-medium transition ${
-                    inviteRole === r ? "bg-ink text-paper border-ink" : "bg-white text-muted border-line"
+                    inviteRole === r ? "bg-ink text-paper border-ink" : "bg-surface text-muted border-line"
                   }`}
                 >
                   {ROLE_LABEL[r]}
@@ -409,7 +409,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
                       Links you&rsquo;ve already shared will stop working. People already in the book stay.
                     </p>
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-white text-ink`}>
+                      <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-surface text-ink`}>
                         Cancel
                       </button>
                       <button type="button" disabled={blocked} onClick={revokeLinks} className={`${linkButton} flex-1 bg-rust text-paper`}>
@@ -447,7 +447,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
                   synced yet is sent first. You&rsquo;d need a new invite to come back.
                 </p>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-white text-ink`}>
+                  <button type="button" onClick={() => setConfirm(null)} className={`${linkButton} flex-1 border border-line bg-surface text-ink`}>
                     Cancel
                   </button>
                   <button type="button" disabled={blocked} onClick={leave} className={`${linkButton} flex-1 bg-rust text-paper`}>
@@ -471,7 +471,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
         <button
           type="button"
           onClick={onClose}
-          className="w-full mt-5 border border-line bg-white text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+          className="w-full mt-5 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
         >
           Done
         </button>
