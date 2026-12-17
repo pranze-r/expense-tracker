@@ -8,6 +8,11 @@ import { db, type LoanDirection, type LocalLoan, type LocalLoanPayment } from "@
 import { pullLoans } from "@/lib/sync";
 import { dueText, formatDate, formatMoney, round2, summarize } from "@/lib/loanUtils";
 import LoanFormDialog from "@/components/LoanFormDialog";
+import SegmentedPill from "@/components/SegmentedPill";
+import UnderlineTabs from "@/components/UnderlineTabs";
+import Handoff from "@/components/Handoff";
+import { useCountUp } from "@/lib/useCountUp";
+import { LoanListSkeleton } from "@/components/Skeletons";
 
 type DirectionFilter = "ALL" | LoanDirection;
 
@@ -79,20 +84,8 @@ export default function LoansPage() {
 
   const loading = rows === undefined || (rows.length === 0 && !initialSyncDone);
   const net = round2(totals.toReceive - totals.toPay);
-
-  const tab = (value: DirectionFilter, label: string) => (
-    <button
-      key={value}
-      type="button"
-      onClick={() => setDirection(value)}
-      aria-pressed={direction === value}
-      className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium border transition active:scale-95 ${
-        direction === value ? "bg-ink text-paper border-ink" : "bg-surface text-ink border-line"
-      }`}
-    >
-      {label}
-    </button>
-  );
+  const shownReceive = useCountUp(totals.toReceive, !loading);
+  const shownPay = useCountUp(totals.toPay, !loading);
 
   return (
     <main className="min-h-dvh flex flex-col pb-10">
@@ -120,11 +113,11 @@ export default function LoansPage() {
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-ledger/30 bg-ledger-light px-4 py-3">
             <p className="font-mono text-[11px] tracking-[0.12em] uppercase text-muted">You&rsquo;ll get</p>
-            <p className="font-display text-2xl text-ledger mt-1">₹{formatMoney(totals.toReceive)}</p>
+            <p className="font-display text-2xl text-ledger mt-1">₹{formatMoney(shownReceive)}</p>
           </div>
           <div className="rounded-xl border border-rust/30 bg-surface px-4 py-3">
             <p className="font-mono text-[11px] tracking-[0.12em] uppercase text-muted">You owe</p>
-            <p className="font-display text-2xl text-rust mt-1">₹{formatMoney(totals.toPay)}</p>
+            <p className="font-display text-2xl text-rust mt-1">₹{formatMoney(shownPay)}</p>
           </div>
         </div>
         {totals.toReceive > 0 && totals.toPay > 0 && (
@@ -135,35 +128,33 @@ export default function LoansPage() {
       </section>
 
       <div className="px-6 mb-4">
-        <div className="flex gap-2 mb-3">
-          {tab("ALL", "All")}
-          {tab("LENT", "I lent")}
-          {tab("BORROWED", "I borrowed")}
-        </div>
-        <div className="flex gap-4 border-b border-line">
-          {[
-            { settled: false, label: "Active" },
-            { settled: true, label: `Settled${settledCount ? ` (${settledCount})` : ""}` },
-          ].map((t) => (
-            <button
-              key={t.label}
-              type="button"
-              onClick={() => setShowSettled(t.settled)}
-              aria-pressed={showSettled === t.settled}
-              className={`pb-2 text-sm font-medium -mb-px border-b-2 transition ${
-                showSettled === t.settled ? "border-ledger text-ledger" : "border-transparent text-muted"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedPill<DirectionFilter>
+          ariaLabel="Show loans"
+          className="mb-3"
+          value={direction}
+          onChange={setDirection}
+          items={[
+            { value: "ALL", label: "All" },
+            { value: "LENT", label: "I lent" },
+            { value: "BORROWED", label: "I borrowed" },
+          ]}
+          pillClass={() => "border-ink bg-ink"}
+          inactiveTextClass="text-ink"
+          buttonClass="px-3 py-2 text-sm"
+        />
+        <UnderlineTabs
+          activeKey={showSettled ? "settled" : "active"}
+          onChange={(k) => setShowSettled(k === "settled")}
+          tabs={[
+            { key: "active", label: "Active" },
+            { key: "settled", label: `Settled${settledCount ? ` (${settledCount})` : ""}` },
+          ]}
+        />
       </div>
 
       <div className="flex-1 px-6">
-        {loading ? (
-          <p className="font-mono text-sm text-muted">Loading…</p>
-        ) : visible.length === 0 ? (
+        <Handoff ready={!loading} skeleton={<LoanListSkeleton />}>
+        {visible.length === 0 ? (
           <div className="border border-dashed border-line rounded-xl p-8 text-center">
             <p className="text-ink font-medium mb-1">
               {rows && rows.length === 0
@@ -195,6 +186,7 @@ export default function LoansPage() {
             ))}
           </ul>
         )}
+        </Handoff>
       </div>
 
       {showAdd && (
@@ -258,7 +250,7 @@ function LoanCard({ loan, summary }: { loan: LocalLoan; summary: ReturnType<type
             aria-valuemax={100}
           >
             <div
-              className={`h-full ${lent ? "bg-ledger" : "bg-rust"}`}
+              className={`bar-fill h-full ${lent ? "bg-ledger" : "bg-rust"}`}
               style={{ width: `${summary.percentPaid}%` }}
             />
           </div>

@@ -12,6 +12,7 @@ import {
   saveFile,
   type PeriodKey,
 } from "@/lib/exportBook";
+import Modal from "@/components/Modal";
 
 const PERIODS: { key: PeriodKey; label: string }[] = [
   { key: "ALL", label: "All time" },
@@ -94,14 +95,7 @@ export default function ExportDialog({
     "w-full border border-line bg-paper rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={busy ? undefined : onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="export-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
-      >
+    <Modal labelledBy="export-title" onClose={onClose} dismissOnBackdrop={!busy} overlayClassName="p-4" panelClassName="w-full max-w-sm max-h-[92dvh] overflow-y-auto">
         <h2 id="export-title" className="font-display text-2xl text-ink mb-1">
           Export report
         </h2>
@@ -198,8 +192,6 @@ export default function ExportDialog({
         </button>
         <p className="text-xs text-muted mt-3">
           Marathi and other Indian-language text is supported in the PDF. Emoji may not appear in the PDF; Excel keeps everything.
-        </p>
-      </div>
-    </div>
+        </p></Modal>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { saveUsername, type Profile } from "@/lib/profile";
+import Modal from "@/components/Modal";
 
 // Choose (or change) your username — the name other people see next to the
 // entries you add or edit. Your email is never shown.
@@ -49,14 +50,7 @@ export default function UsernameDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="username-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
-      >
+    <Modal labelledBy="username-title" onClose={onClose} overlayClassName="p-4" panelClassName="w-full max-w-sm">
         <h2 id="username-title" className="font-display text-2xl text-ink mb-1">
           {initial ? "Change username" : "Choose a username"}
         </h2>
@@ -106,8 +100,6 @@ export default function UsernameDialog({
               {saving ? "Saving…" : "Save"}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </form></Modal>
   );
 }

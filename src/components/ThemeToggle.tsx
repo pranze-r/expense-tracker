@@ -54,6 +54,8 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       className={`inline-flex items-center justify-center w-5 h-5 text-muted hover:text-ink transition ${className}`}
     >
       <svg
+        key={pref}
+        className="icon-pop"
         width="16"
         height="16"
         viewBox="0 0 24 24"

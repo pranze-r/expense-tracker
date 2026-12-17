@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BookRole, LocalBook } from "@/lib/db";
 import { flushOutbox, forgetBookLocal, pullBooks } from "@/lib/sync";
+import Modal from "@/components/Modal";
 
 type Member = {
   userId: string;
@@ -201,17 +202,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
   const linkButton = "text-xs px-3 py-1.5 rounded-md font-medium active:scale-95 transition disabled:opacity-40";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[8dvh]"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="members-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm max-h-[82dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
-      >
+    <Modal labelledBy="members-title" onClose={onClose} overlayClassName="p-4 pb-[8dvh]" panelClassName="w-full max-w-sm max-h-[82dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3 mb-1">
           <h2 id="members-title" className="font-display text-2xl text-ink">
             Members
@@ -474,8 +465,6 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
           className="w-full mt-5 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
         >
           Done
-        </button>
-      </div>
-    </div>
+        </button></Modal>
   );
 }

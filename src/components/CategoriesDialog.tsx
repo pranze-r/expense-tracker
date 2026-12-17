@@ -8,6 +8,7 @@ import {
   renameCategoryLocal,
   deleteCategoryLocal,
 } from "@/lib/sync";
+import Modal from "@/components/Modal";
 
 type Props = {
   bookId: string;
@@ -35,17 +36,7 @@ export default function CategoriesDialog({ bookId, categories, onClose }: Props)
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[12dvh]"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="categories-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
-      >
+    <Modal labelledBy="categories-title" onClose={onClose} overlayClassName="p-4 pb-[12dvh]" panelClassName="w-full max-w-sm">
         <h2 id="categories-title" className="font-display text-2xl text-ink mb-1">
           Categories
         </h2>
@@ -81,9 +72,7 @@ export default function CategoriesDialog({ bookId, categories, onClose }: Props)
           className="w-full mt-4 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
         >
           Done
-        </button>
-      </div>
-    </div>
+        </button></Modal>
   );
 }
 

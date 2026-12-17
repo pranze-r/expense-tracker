@@ -1,0 +1,399 @@
+diff --git a/src/app/books/[bookId]/page.tsx b/src/app/books/[bookId]/page.tsx
+index f678832..079e5e7 100644
+--- a/src/app/books/[bookId]/page.tsx
++++ b/src/app/books/[bookId]/page.tsx
+@@ -43,6 +43,7 @@ import CategoriesDialog from "@/components/CategoriesDialog";
+ import ExportDialog from "@/components/ExportDialog";
+ import SegmentedPill from "@/components/SegmentedPill";
+ import Handoff from "@/components/Handoff";
++import Collapsible from "@/components/Collapsible";
+ import { useCountUp } from "@/lib/useCountUp";
+ import { EntryListSkeleton } from "@/components/Skeletons";
+ 
+@@ -74,6 +75,14 @@ function dayLabel(key: string) {
+   });
+ }
+ 
++// "Today" / "Yesterday" / "20 Oct" — short enough for the add-entry summary line
++function shortDay(key: string) {
++  if (!key) return "Pick a date";
++  const l = dayLabel(key);
++  if (l === "Today" || l === "Yesterday") return l;
++  return new Date(`${key}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
++}
++
+ export default function BookDetailPage() {
+   const { bookId } = useParams<{ bookId: string }>();
+   const router = useRouter();
+@@ -94,6 +103,27 @@ export default function BookDetailPage() {
+   // Optional — left blank, the entry gets the current time
+   const [entryTime, setEntryTime] = useState("");
+   const [adding, setAdding] = useState(false);
++  // The date / time / category part of the add-entry form is tucked away until asked for
++  const [showDetails, setShowDetails] = useState(false);
++
++  // Only the entries scroll; the header shrinks a little once they have
++  const listRef = useRef<HTMLDivElement>(null);
++  const scrollTick = useRef(false);
++  const [compact, setCompact] = useState(false);
++  const onListScroll = useCallback(() => {
++    if (scrollTick.current) return;
++    scrollTick.current = true;
++    requestAnimationFrame(() => {
++      scrollTick.current = false;
++      const el = listRef.current;
++      if (!el) return;
++      const top = el.scrollTop;
++      const room = el.scrollHeight - el.clientHeight;
++      // Different on/off thresholds, and only when there is plenty to scroll,
++      // so shrinking the header can't flip the state back and forth
++      setCompact((prev) => (prev ? top > 4 : top > 28 && room > 140));
++    });
++  }, []);
+   // Your own id, to mark your entries "(you)" — read after mount (it lives in
+   // this device's storage, which the server render can't see)
+   const [myId, setMyId] = useState<string | null>(null);
+@@ -322,9 +352,13 @@ export default function BookDetailPage() {
+   }
+ 
+   return (
+-    <main className="min-h-dvh flex flex-col">
+-      <header className="px-6 pt-6 pb-4">
+-        <div className="flex items-center justify-between mb-4">
++    <main className="book-shell h-dvh flex flex-col overflow-hidden">
++      <header
++        className={`relative z-20 bg-paper px-6 pt-4 pb-3 transition-shadow duration-300 ${
++          compact ? "shadow-[0_8px_14px_-10px_rgb(0_0_0/0.35)]" : ""
++        }`}
++      >
++        <div className="flex items-center justify-between mb-3">
+           <Link href="/books" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink transition">
+             <span className="font-mono">←</span> All books
+           </Link>
+@@ -356,28 +390,73 @@ export default function BookDetailPage() {
+             )}
+           </div>
+         </div>
+-        <p className="font-mono text-xs tracking-[0.2em] uppercase text-muted mb-1">
+-          {book ? (updating ? "Book · updating…" : "Book") : "Loading…"}
+-        </p>
+-        <h1 className="font-display text-3xl text-ink mb-4">{book?.name ?? "…"}</h1>
+ 
+-        <p className="font-mono text-xs uppercase tracking-[0.15em] text-muted mb-1">Balance</p>
+-        <p className={`font-mono text-3xl mb-3 ${balance < 0 ? "text-rust" : "text-ink"}`}>
+-          {balance < 0 ? "−" : ""}₹{formatMoney(shownBalance)}
+-        </p>
+-        <div className="flex gap-6 font-mono text-sm">
+-          <p className="text-muted">
+-            In <span className="text-ledger">+₹{formatMoney(shownIn)}</span>
+-          </p>
+-          <p className="text-muted">
+-            Out <span className="text-rust">−₹{formatMoney(shownOut)}</span>
+-          </p>
++        <div className="flex items-end justify-between gap-4">
++          <div className="min-w-0">
++            <Collapsible open={!compact}>
++              <p className="font-mono text-xs tracking-[0.2em] uppercase text-muted mb-1">
++                {book ? (updating ? "Book · updating…" : "Book") : "Loading…"}
++              </p>
++            </Collapsible>
++            <h1
++              className={`font-display text-ink truncate transition-[font-size] duration-300 ${
++                compact ? "text-xl" : "text-2xl"
++              }`}
++            >
++              {book?.name ?? "…"}
++            </h1>
++          </div>
++          <div className="text-right flex-shrink-0">
++            <Collapsible open={!compact}>
++              <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-muted">Balance</p>
++            </Collapsible>
++            <p
++              className={`font-mono transition-[font-size] duration-300 ${
++                compact ? "text-xl" : "text-2xl"
++              } ${balance < 0 ? "text-rust" : "text-ink"}`}
++            >
++              {balance < 0 ? "−" : ""}₹{formatMoney(shownBalance)}
++            </p>
++          </div>
+         </div>
++        <Collapsible open={!compact}>
++          <div className="flex gap-6 font-mono text-sm pt-1.5">
++            <p className="text-muted">
++              In <span className="text-ledger">+₹{formatMoney(shownIn)}</span>
++            </p>
++            <p className="text-muted">
++              Out <span className="text-rust">−₹{formatMoney(shownOut)}</span>
++            </p>
++          </div>
++        </Collapsible>
+       </header>
+ 
+       {canEditEntries ? (
+-        <form onSubmit={addTransaction} className="px-6 pb-6 flex flex-col gap-2">
+-          <TypeToggle value={type} onChange={setType} />
++        <form
++          onSubmit={addTransaction}
++          // If a hidden required field (the date) is empty, open the details so it can be fixed
++          onInvalidCapture={() => setShowDetails(true)}
++          className="relative z-10 px-6 pb-3 border-b border-line"
++        >
++          <div className="flex items-center gap-3 mb-2">
++            <div className="w-44 flex-shrink-0">
++              <TypeToggle value={type} onChange={setType} compact />
++            </div>
++            <button
++              type="button"
++              onClick={() => setShowDetails((v) => !v)}
++              aria-expanded={showDetails}
++              className="min-w-0 flex-1 flex items-center justify-end gap-1.5 text-xs text-muted hover:text-ink transition"
++            >
++              <span className="truncate">
++                {shortDay(entryDate)} · {entryTime || "now"}
++                {stillExists(categoryId) ? ` · ${categoryNames.get(categoryId!)}` : ""}
++              </span>
++              <span aria-hidden className={`transition-transform duration-300 ${showDetails ? "rotate-180" : ""}`}>
++                ▾
++              </span>
++            </button>
++          </div>
+           <div className="flex gap-2">
+             <input
+               type="number"
+@@ -387,60 +466,71 @@ export default function BookDetailPage() {
+               value={amount}
+               onChange={(e) => setAmount(e.target.value)}
+               placeholder="Amount"
+-              className="w-28 shrink-0 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
++              aria-label="Amount"
++              className="w-24 shrink-0 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+             />
+             <input
+               value={note}
+               onChange={(e) => setNote(e.target.value)}
+               placeholder={type === "DEBIT" ? "What was it for?" : "Where did it come from?"}
+-              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
++              aria-label="Note"
++              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+             />
++            <button
++              type="submit"
++              disabled={adding}
++              title={type === "DEBIT" ? "Add debit (money out)" : "Add credit (money in)"}
++              className={`${
++                type === "DEBIT" ? "bg-rust" : "bg-ledger"
++              } text-paper w-14 shrink-0 rounded-lg text-sm font-medium disabled:opacity-50 active:scale-95 transition`}
++            >
++              {adding ? "…" : "Add"}
++            </button>
+           </div>
+-          <div className="flex gap-2">
+-            <input
+-              type="date"
+-              required
+-              aria-label="Date"
+-              value={entryDate}
+-              onChange={(e) => setEntryDate(e.target.value)}
+-              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+-            />
+-            <input
+-              type="time"
+-              aria-label="Time (optional — blank uses the current time)"
+-              title="Time (optional — blank uses the current time)"
+-              value={entryTime}
+-              onChange={(e) => setEntryTime(e.target.value)}
+-              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+-            />
+-          </div>
+-          <p className="-mt-1 text-xs text-muted">Time is optional — leave it blank to use the current time.</p>
+-          <CategoryPicker
+-            categories={categoryList}
+-            value={stillExists(categoryId)}
+-            onChange={setCategoryId}
+-            onCreate={(name) => createCategoryLocal(bookId, name)}
+-            onAddStarter={() => addStarterCategories(bookId)}
+-            canEdit={canEditCategories}
+-            onManage={() => setShowCategories(true)}
+-          />
+-          <button
+-            type="submit"
+-            disabled={adding}
+-            className={`${
+-              type === "DEBIT" ? "bg-rust" : "bg-ledger"
+-            } text-paper px-4 py-2.5 rounded-lg text-sm font-medium disabled:opacity-50 active:scale-95 transition`}
+-          >
+-            {adding ? "Adding…" : type === "DEBIT" ? "Add debit (money out)" : "Add credit (money in)"}
+-          </button>
++          <Collapsible open={showDetails}>
++            <div className="pt-2 flex flex-col gap-2">
++              <div className="flex gap-2">
++                <input
++                  type="date"
++                  required
++                  aria-label="Date"
++                  value={entryDate}
++                  onChange={(e) => setEntryDate(e.target.value)}
++                  className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
++                />
++                <input
++                  type="time"
++                  aria-label="Time (optional — blank uses the current time)"
++                  title="Time (optional — blank uses the current time)"
++                  value={entryTime}
++                  onChange={(e) => setEntryTime(e.target.value)}
++                  className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
++                />
++              </div>
++              <p className="-mt-1 text-xs text-muted">Time is optional — leave it blank to use the current time.</p>
++              <CategoryPicker
++                categories={categoryList}
++                value={stillExists(categoryId)}
++                onChange={setCategoryId}
++                onCreate={(name) => createCategoryLocal(bookId, name)}
++                onAddStarter={() => addStarterCategories(bookId)}
++                canEdit={canEditCategories}
++                onManage={() => setShowCategories(true)}
++              />
++            </div>
++          </Collapsible>
+         </form>
+       ) : (
+-        <p className="mx-6 mb-6 rounded-lg bg-paper border border-line px-3 py-2.5 text-sm text-muted">
++        <p className="mx-6 mb-3 rounded-lg bg-paper border border-line px-3 py-2.5 text-sm text-muted">
+           You have view-only access to this book.
+         </p>
+       )}
+ 
+-      <div className="flex-1 px-6 pb-8">
++      <div
++        ref={listRef}
++        onScroll={onListScroll}
++        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pt-3 pb-10 [scrollbar-width:thin]"
++      >
+         <Handoff ready={!loading} skeleton={<EntryListSkeleton />}>
+         {transactions && (transactions.length === 0 ? (
+           <div className="border border-dashed border-line rounded-xl p-8 text-center">
+@@ -453,6 +543,7 @@ export default function BookDetailPage() {
+               const collapsed = collapsedDays.has(g.key);
+               return (
+                 <section key={g.key}>
++                  <div className="sticky top-0 z-10 bg-paper pb-2">
+                   <button
+                     type="button"
+                     onClick={() => toggleDay(g.key)}
+@@ -481,6 +572,7 @@ export default function BookDetailPage() {
+                       {g.net < 0 ? "−" : "+"}₹{formatMoney(Math.abs(g.net))}
+                     </span>
+                   </button>
++                  </div>
+                   <div
+                     aria-hidden={collapsed}
+                     ref={(el) => {
+@@ -493,7 +585,7 @@ export default function BookDetailPage() {
+                       collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
+                     }`}
+                   >
+-                  <div className="min-h-0 overflow-hidden -mx-1 px-1 -mb-1 pb-1">
++                  <div className="min-h-0 overflow-clip -mx-1 px-1 -mb-1 pb-1">
+                     <DndContext
+                       id={`day-${g.key}`}
+                       sensors={sensors}
+@@ -502,7 +594,7 @@ export default function BookDetailPage() {
+                       onDragEnd={(e) => handleDragEnd(g.items, e)}
+                     >
+                     <SortableContext items={g.items.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+-                    <ul className="pt-2 space-y-2">
++                    <ul className="space-y-2">
+                       {g.items.map((t) =>
+                   editingId === t.id ? (
+                     <li key={t.id} className="bg-surface border border-ledger/40 rounded-lg px-3 py-3">
+diff --git a/src/app/globals.css b/src/app/globals.css
+index f8cc690..d4e0aca 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -150,6 +150,20 @@
+   from { opacity: 0; transform: translateY(8px); }
+   to   { opacity: 1; transform: none; }
+ }
++/* Entries ease in as they scroll into view (pure CSS; browsers without
++   scroll-driven animations just show them normally). Uses the separate
++   `translate` / `scale` properties so drag-and-drop's own transform still works. */
++@supports (animation-timeline: view()) {
++  .scroll-reveal {
++    animation: scroll-reveal linear both;
++    animation-timeline: view();
++    animation-range: entry 0% entry 60%;
++  }
++}
++@keyframes scroll-reveal {
++  from { opacity: 0; translate: 0 18px; scale: 0.97; }
++  to   { opacity: 1; translate: 0 0; scale: 1; }
++}
+ @keyframes page-in {
+   from { opacity: 0; transform: translateY(10px); }
+   to   { opacity: 1; transform: none; }
+@@ -197,4 +211,13 @@
+   .pill-glide {
+     transition-duration: 1ms !important;
+   }
++  .scroll-reveal {
++    animation: none !important;
++  }
++}
++
++/* The book page scrolls only its entries, never the whole page behind them */
++html:has(.book-shell),
++body:has(.book-shell) {
++  overflow: hidden;
+ }
+diff --git a/src/components/Collapsible.tsx b/src/components/Collapsible.tsx
+new file mode 100644
+index 0000000..5ce9176
+--- /dev/null
++++ b/src/components/Collapsible.tsx
+@@ -0,0 +1,31 @@
++"use client";
++
++// Content that slides open/closed (height + fade) instead of popping in and out.
++// Closed content can't be tabbed to or tapped.
++export default function Collapsible({
++  open,
++  children,
++  className = "",
++}: {
++  open: boolean;
++  children: React.ReactNode;
++  className?: string;
++}) {
++  return (
++    <div
++      aria-hidden={!open}
++      ref={(el) => {
++        if (!el) return;
++        if (open) el.removeAttribute("inert");
++        else el.setAttribute("inert", "");
++      }}
++      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
++        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
++      } ${className}`}
++    >
++      {/* overflow-clip (not hidden) keeps scroll-linked animations bound to the real scroller;
++          the -m-1/p-1 pair leaves room for focus rings */}
++      <div className="min-h-0 overflow-clip -m-1 p-1">{children}</div>
++    </div>
++  );
++}
+diff --git a/src/components/SortableEntry.tsx b/src/components/SortableEntry.tsx
+index a00d67d..8bbe86f 100644
+--- a/src/components/SortableEntry.tsx
++++ b/src/components/SortableEntry.tsx
+@@ -58,7 +58,7 @@ export default function SortableEntry({
+         zIndex: isDragging ? 10 : undefined,
+       }}
+       onClick={onClick}
+-      className={`${className ?? ""} ${enter ? "entry-in" : ""} ${isDragging ? "shadow-lg ring-2 ring-ledger/40" : ""}`}
++      className={`${className ?? ""} ${enter ? "entry-in" : "scroll-reveal"} ${isDragging ? "shadow-lg ring-2 ring-ledger/40" : ""}`}
+     >
+       {children(handle)}
+     </li>

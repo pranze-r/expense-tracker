@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { LocalBook } from "@/lib/db";
 import { renameBookLocal, deleteBookLocal } from "@/lib/sync";
+import Modal from "@/components/Modal";
 
 type Props = {
   book: LocalBook;
@@ -55,17 +56,7 @@ export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[12dvh]"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="book-options-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
-      >
+    <Modal labelledBy="book-options-title" onClose={onClose} overlayClassName="p-4 pb-[12dvh]" panelClassName="w-full max-w-sm">
         {confirmingDelete ? (
           <>
             <h2 id="book-options-title" className="font-display text-2xl text-ink mb-2">
@@ -149,8 +140,6 @@ export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
               Close
             </button>
           </>
-        )}
-      </div>
-    </div>
+        )}</Modal>
   );
 }

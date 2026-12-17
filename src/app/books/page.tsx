@@ -11,6 +11,9 @@ import UsernameDialog from "@/components/UsernameDialog";
 import BookOptionsDialog from "@/components/BookOptionsDialog";
 import MembersDialog from "@/components/MembersDialog";
 import ThemeToggle from "@/components/ThemeToggle";
+import Handoff from "@/components/Handoff";
+import { BookListSkeleton } from "@/components/Skeletons";
+import Modal from "@/components/Modal";
 
 export default function BooksPage() {
   const router = useRouter();
@@ -155,9 +158,8 @@ export default function BooksPage() {
       </div>
 
       <div className="flex-1 px-6">
-        {loading ? (
-          <p className="font-mono text-sm text-muted">Loading books…</p>
-        ) : books.length === 0 ? (
+        <Handoff ready={!loading} skeleton={<BookListSkeleton />}>
+        {books && (books.length === 0 ? (
           <div className="border border-dashed border-line rounded-xl p-8 text-center">
             <p className="text-ink font-medium mb-1">No books yet</p>
             <p className="text-muted text-sm mb-4">Create your first book to start tracking.</p>
@@ -206,7 +208,8 @@ export default function BooksPage() {
               </li>
             ))}
           </ul>
-        )}
+        ))}
+        </Handoff>
       </div>
 
       {showUsername && profile && (
@@ -222,17 +225,7 @@ export default function BooksPage() {
       {membersBook && <MembersDialog book={membersBook} onClose={closeMembers} />}
 
       {showNewBook && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[12dvh]"
-          onClick={closeNewBook}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-book-title"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
-          >
+        <Modal labelledBy="new-book-title" onClose={closeNewBook} overlayClassName="p-4 pb-[12dvh]" panelClassName="w-full max-w-sm">
             <h2 id="new-book-title" className="font-display text-2xl text-ink mb-1">
               New book
             </h2>
@@ -270,9 +263,7 @@ export default function BooksPage() {
                   {creating ? "Creating…" : "Create book"}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
+            </form></Modal>
       )}
     </main>
   );

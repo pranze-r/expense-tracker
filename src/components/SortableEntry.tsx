@@ -13,12 +13,15 @@ export default function SortableEntry({
   canDrag,
   className,
   onClick,
+  enter = false,
   children,
 }: {
   id: string;
   canDrag: boolean;
   className?: string;
   onClick?: () => void;
+  // Slide in (for entries that were just added)
+  enter?: boolean;
   children: (handle: ReactNode) => ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
@@ -55,7 +58,7 @@ export default function SortableEntry({
         zIndex: isDragging ? 10 : undefined,
       }}
       onClick={onClick}
-      className={`${className ?? ""} ${isDragging ? "shadow-lg ring-2 ring-ledger/40" : ""}`}
+      className={`${className ?? ""} ${enter ? "entry-in" : "scroll-reveal"} ${isDragging ? "shadow-lg ring-2 ring-ledger/40" : ""}`}
     >
       {children(handle)}
     </li>

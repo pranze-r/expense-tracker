@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { LoanDirection, LocalLoan } from "@/lib/db";
 import { createLoanLocal, deleteLoanLocal, editLoanLocal } from "@/lib/sync";
 import { dayToIso, formatMoney, noonIso, round2, toDateInput } from "@/lib/loanUtils";
+import Modal from "@/components/Modal";
 
 const inputClass =
   "w-full border border-line bg-paper rounded-lg px-3 py-2.5 text-base text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger";
@@ -122,17 +123,7 @@ export default function LoanFormDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="loan-form-title"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
-      >
+    <Modal labelledBy="loan-form-title" onClose={onClose} overlayClassName="p-4" panelClassName="w-full max-w-sm max-h-[92dvh] overflow-y-auto">
         <h2 id="loan-form-title" className="font-display text-2xl text-ink mb-4">
           {editing ? "Edit loan" : "New loan"}
         </h2>
@@ -281,8 +272,6 @@ export default function LoanFormDialog({
               </button>
             )}
           </div>
-        )}
-      </div>
-    </div>
+        )}</Modal>
   );
 }

@@ -1,0 +1,1293 @@
+diff --git a/src/app/books/[bookId]/page.tsx b/src/app/books/[bookId]/page.tsx
+index e4606ce..f678832 100644
+--- a/src/app/books/[bookId]/page.tsx
++++ b/src/app/books/[bookId]/page.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useCallback, useEffect, useMemo, useState } from "react";
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import { useParams, useRouter } from "next/navigation";
+ import Link from "next/link";
+ import { useLiveQuery } from "dexie-react-hooks";
+@@ -41,6 +41,10 @@ import MembersDialog from "@/components/MembersDialog";
+ import CategoryPicker from "@/components/CategoryPicker";
+ import CategoriesDialog from "@/components/CategoriesDialog";
+ import ExportDialog from "@/components/ExportDialog";
++import SegmentedPill from "@/components/SegmentedPill";
++import Handoff from "@/components/Handoff";
++import { useCountUp } from "@/lib/useCountUp";
++import { EntryListSkeleton } from "@/components/Skeletons";
+ 
+ // 1,23,456.50 — Indian digit grouping, always two decimals
+ function formatMoney(n: number) {
+@@ -255,6 +259,19 @@ export default function BookDetailPage() {
+   const totalOut = list.filter((t) => t.type !== "CREDIT").reduce((sum, t) => sum + t.amount, 0);
+   const balance = totalIn - totalOut;
+ 
++  // Numbers in the header roll to their new value instead of jumping
++  const shownBalance = useCountUp(Math.abs(balance), !loading);
++  const shownIn = useCountUp(totalIn, !loading);
++  const shownOut = useCountUp(totalOut, !loading);
++
++  // Entries that show up after the list first appeared (added here, or synced
++  // from someone else) slide in; the ones already there don't animate.
++  const knownIds = useRef<Set<string> | null>(null);
++  const isFresh = (id: string) => knownIds.current !== null && !knownIds.current.has(id);
++  useEffect(() => {
++    if (!loading && transactions) knownIds.current = new Set(transactions.map((t) => t.id));
++  });
++
+   // Entries are already sorted (newest day first); bucket them by calendar day.
+   const dayGroups: { key: string; items: typeof list; net: number }[] = [];
+   for (const t of list) {
+@@ -346,14 +363,14 @@ export default function BookDetailPage() {
+ 
+         <p className="font-mono text-xs uppercase tracking-[0.15em] text-muted mb-1">Balance</p>
+         <p className={`font-mono text-3xl mb-3 ${balance < 0 ? "text-rust" : "text-ink"}`}>
+-          {balance < 0 ? "−" : ""}₹{formatMoney(Math.abs(balance))}
++          {balance < 0 ? "−" : ""}₹{formatMoney(shownBalance)}
+         </p>
+         <div className="flex gap-6 font-mono text-sm">
+           <p className="text-muted">
+-            In <span className="text-ledger">+₹{formatMoney(totalIn)}</span>
++            In <span className="text-ledger">+₹{formatMoney(shownIn)}</span>
+           </p>
+           <p className="text-muted">
+-            Out <span className="text-rust">−₹{formatMoney(totalOut)}</span>
++            Out <span className="text-rust">−₹{formatMoney(shownOut)}</span>
+           </p>
+         </div>
+       </header>
+@@ -424,9 +441,8 @@ export default function BookDetailPage() {
+       )}
+ 
+       <div className="flex-1 px-6 pb-8">
+-        {loading ? (
+-          <p className="font-mono text-sm text-muted">Loading entries…</p>
+-        ) : transactions.length === 0 ? (
++        <Handoff ready={!loading} skeleton={<EntryListSkeleton />}>
++        {transactions && (transactions.length === 0 ? (
+           <div className="border border-dashed border-line rounded-xl p-8 text-center">
+             <p className="text-ink font-medium mb-1">No entries yet</p>
+             <p className="text-muted text-sm">Add your first debit or credit above.</p>
+@@ -465,7 +481,19 @@ export default function BookDetailPage() {
+                       {g.net < 0 ? "−" : "+"}₹{formatMoney(Math.abs(g.net))}
+                     </span>
+                   </button>
+-                  {!collapsed && (
++                  <div
++                    aria-hidden={collapsed}
++                    ref={(el) => {
++                      // Hidden rows must not be tabbable or tappable
++                      if (!el) return;
++                      if (collapsed) el.setAttribute("inert", "");
++                      else el.removeAttribute("inert");
++                    }}
++                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
++                      collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
++                    }`}
++                  >
++                  <div className="min-h-0 overflow-hidden -mx-1 px-1 -mb-1 pb-1">
+                     <DndContext
+                       id={`day-${g.key}`}
+                       sensors={sensors}
+@@ -553,6 +581,7 @@ export default function BookDetailPage() {
+                       // Only while nothing is being edited, and only if there's something to reorder
+                       canDrag={canEditEntries && g.items.length > 1 && editingId === null}
+                       onClick={canEditEntries ? () => startEditing(t) : undefined}
++                      enter={isFresh(t.id)}
+                       className={`bg-surface border border-line rounded-lg px-3 py-3 flex justify-between items-center ${
+                         canEditEntries ? "cursor-pointer active:bg-ledger-light/40 transition" : ""
+                       }`}
+@@ -603,12 +632,14 @@ export default function BookDetailPage() {
+                     </ul>
+                     </SortableContext>
+                     </DndContext>
+-                  )}
++                  </div>
++                  </div>
+                 </section>
+               );
+             })}
+           </div>
+-        )}
++        ))}
++        </Handoff>
+       </div>
+ 
+       {showMembers && book && (
+@@ -644,32 +675,19 @@ function TypeToggle({
+   onChange: (v: TransactionType) => void;
+   compact?: boolean;
+ }) {
+-  // Two separate buttons with a gap between them (not segments packed
+-  // inside one tinted box), so they can never sit on top of each other.
+-  const option = (kind: TransactionType, sign: string, label: string, hint: string, activeClass: string) => {
+-    const active = value === kind;
+-    return (
+-      <button
+-        type="button"
+-        aria-pressed={active}
+-        onClick={() => onChange(kind)}
+-        className={`min-w-0 flex-1 rounded-lg border-2 text-center font-medium transition ${
+-          compact ? "px-2 py-1.5 text-xs" : "px-3 py-2.5 text-sm"
+-        } ${active ? activeClass : "border-line bg-surface text-muted"}`}
+-      >
+-        <span className="block whitespace-nowrap">
+-          {sign} {label}
+-        </span>
+-        {!compact && <span className="block whitespace-nowrap text-xs font-normal">{hint}</span>}
+-      </button>
+-    );
+-  };
+-
++  // One pill that glides between Debit and Credit, changing colour on the way
+   return (
+-    <div role="group" aria-label="Entry type" className="flex gap-2">
+-      {option("DEBIT", "−", "Debit", "money out", "border-rust bg-rust text-paper")}
+-      {option("CREDIT", "+", "Credit", "money in", "border-ledger bg-ledger text-paper")}
+-    </div>
++    <SegmentedPill<TransactionType>
++      ariaLabel="Entry type"
++      value={value}
++      onChange={onChange}
++      items={[
++        { value: "DEBIT", label: "− Debit", hint: compact ? undefined : "money out" },
++        { value: "CREDIT", label: "+ Credit", hint: compact ? undefined : "money in" },
++      ]}
++      pillClass={(v) => (v === "DEBIT" ? "border-rust bg-rust" : "border-ledger bg-ledger")}
++      buttonClass={compact ? "px-2 py-1.5 text-xs" : "px-3 py-2.5 text-sm"}
++    />
+   );
+ }
+ 
+diff --git a/src/app/books/page.tsx b/src/app/books/page.tsx
+index 635878e..47565e5 100644
+--- a/src/app/books/page.tsx
++++ b/src/app/books/page.tsx
+@@ -11,6 +11,9 @@ import UsernameDialog from "@/components/UsernameDialog";
+ import BookOptionsDialog from "@/components/BookOptionsDialog";
+ import MembersDialog from "@/components/MembersDialog";
+ import ThemeToggle from "@/components/ThemeToggle";
++import Handoff from "@/components/Handoff";
++import { BookListSkeleton } from "@/components/Skeletons";
++import Modal from "@/components/Modal";
+ 
+ export default function BooksPage() {
+   const router = useRouter();
+@@ -155,9 +158,8 @@ export default function BooksPage() {
+       </div>
+ 
+       <div className="flex-1 px-6">
+-        {loading ? (
+-          <p className="font-mono text-sm text-muted">Loading books…</p>
+-        ) : books.length === 0 ? (
++        <Handoff ready={!loading} skeleton={<BookListSkeleton />}>
++        {books && (books.length === 0 ? (
+           <div className="border border-dashed border-line rounded-xl p-8 text-center">
+             <p className="text-ink font-medium mb-1">No books yet</p>
+             <p className="text-muted text-sm mb-4">Create your first book to start tracking.</p>
+@@ -206,7 +208,8 @@ export default function BooksPage() {
+               </li>
+             ))}
+           </ul>
+-        )}
++        ))}
++        </Handoff>
+       </div>
+ 
+       {showUsername && profile && (
+@@ -222,17 +225,7 @@ export default function BooksPage() {
+       {membersBook && <MembersDialog book={membersBook} onClose={closeMembers} />}
+ 
+       {showNewBook && (
+-        <div
+-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[12dvh]"
+-          onClick={closeNewBook}
+-        >
+-          <div
+-            role="dialog"
+-            aria-modal="true"
+-            aria-labelledby="new-book-title"
+-            onClick={(e) => e.stopPropagation()}
+-            className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
+-          >
++        <Modal labelledBy="new-book-title" onClose={closeNewBook} overlayClassName="p-4 pb-[12dvh]" panelClassName="w-full max-w-sm">
+             <h2 id="new-book-title" className="font-display text-2xl text-ink mb-1">
+               New book
+             </h2>
+@@ -270,9 +263,7 @@ export default function BooksPage() {
+                   {creating ? "Creating…" : "Create book"}
+                 </button>
+               </div>
+-            </form>
+-          </div>
+-        </div>
++            </form></Modal>
+       )}
+     </main>
+   );
+diff --git a/src/app/globals.css b/src/app/globals.css
+index 750b41f..f8cc690 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -60,3 +60,141 @@
+     border-bottom: none;
+   }
+ }
++
++/* ------------------------------------------------------------------ */
++/* Motion                                                              */
++/* ------------------------------------------------------------------ */
++@layer components {
++  /* --- Skeleton shimmer ------------------------------------------- */
++  .skeleton {
++    background: linear-gradient(
++      90deg,
++      rgb(var(--c-line) / 0.55) 25%,
++      rgb(var(--c-line) / 0.22) 50%,
++      rgb(var(--c-line) / 0.55) 75%
++    );
++    background-size: 200% 100%;
++    animation: skeleton-shimmer 1.4s linear infinite;
++  }
++
++  /* --- Skeleton -> content hand-off -------------------------------- */
++  .skeleton-in {
++    animation: fade-in 200ms ease-out both;
++  }
++  .skeleton-out {
++    animation: skeleton-out 220ms ease-in forwards;
++  }
++  .handoff-in {
++    animation: handoff-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
++  }
++
++  /* --- Origin-aware dialogs ---------------------------------------- */
++  /* transform-origin is set from JS (see components/Modal.tsx) so the card
++     grows out of the button that was tapped. */
++  .modal-backdrop-in {
++    animation: fade-in 200ms ease-out both;
++  }
++  .modal-panel-in {
++    animation: modal-panel-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
++  }
++  .modal-ghost {
++    pointer-events: none;
++    animation: fade-out 170ms ease-in forwards;
++  }
++  .modal-ghost .modal-panel-in {
++    animation: modal-panel-out 170ms ease-in forwards;
++  }
++
++  /* --- Page, entries, bars, icons ----------------------------------- */
++  .page-in {
++    animation: page-in 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
++  }
++  .entry-in {
++    animation: entry-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
++  }
++  .bar-fill {
++    transform-origin: left center;
++    animation: bar-fill 800ms 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
++  }
++  .icon-pop {
++    animation: icon-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
++  }
++
++  /* --- Sliding pill ------------------------------------------------- */
++  .pill-glide {
++    transition:
++      transform 320ms cubic-bezier(0.34, 1.3, 0.5, 1),
++      background-color 220ms ease,
++      border-color 220ms ease;
++    will-change: transform;
++  }
++}
++
++@keyframes skeleton-shimmer {
++  from { background-position: 200% 0; }
++  to   { background-position: -200% 0; }
++}
++@keyframes fade-in {
++  from { opacity: 0; }
++  to   { opacity: 1; }
++}
++@keyframes fade-out {
++  from { opacity: 1; }
++  to   { opacity: 0; }
++}
++@keyframes skeleton-out {
++  from { opacity: 1; }
++  to   { opacity: 0; transform: translateY(-4px); }
++}
++@keyframes handoff-in {
++  from { opacity: 0; transform: translateY(8px); }
++  to   { opacity: 1; transform: none; }
++}
++@keyframes page-in {
++  from { opacity: 0; transform: translateY(10px); }
++  to   { opacity: 1; transform: none; }
++}
++@keyframes entry-in {
++  from { opacity: 0; transform: translateY(-10px) scale(0.97); }
++  to   { opacity: 1; transform: none; }
++}
++@keyframes bar-fill {
++  from { transform: scaleX(0); }
++  to   { transform: scaleX(1); }
++}
++@keyframes icon-pop {
++  from { opacity: 0; transform: rotate(-90deg) scale(0.4); }
++  to   { opacity: 1; transform: none; }
++}
++@keyframes modal-panel-in {
++  0%   { opacity: 0; transform: scale(0.72); }
++  60%  { opacity: 1; }
++  100% { opacity: 1; transform: scale(1); }
++}
++@keyframes modal-panel-out {
++  from { opacity: 1; transform: scale(1); }
++  to   { opacity: 0; transform: scale(0.88); }
++}
++
++/* People who ask their device for less motion get instant changes */
++@media (prefers-reduced-motion: reduce) {
++  .skeleton,
++  .skeleton-in,
++  .skeleton-out,
++  .handoff-in,
++  .modal-backdrop-in,
++  .modal-panel-in,
++  .modal-ghost,
++  .modal-ghost .modal-panel-in,
++  .page-in,
++  .entry-in,
++  .bar-fill,
++  .icon-pop {
++    animation-duration: 1ms !important;
++    animation-delay: 0s !important;
++    animation-iteration-count: 1 !important;
++  }
++  .pill-glide {
++    transition-duration: 1ms !important;
++  }
++}
+diff --git a/src/app/loans/page.tsx b/src/app/loans/page.tsx
+index bd96f66..9556576 100644
+--- a/src/app/loans/page.tsx
++++ b/src/app/loans/page.tsx
+@@ -8,6 +8,11 @@ import { db, type LoanDirection, type LocalLoan, type LocalLoanPayment } from "@
+ import { pullLoans } from "@/lib/sync";
+ import { dueText, formatDate, formatMoney, round2, summarize } from "@/lib/loanUtils";
+ import LoanFormDialog from "@/components/LoanFormDialog";
++import SegmentedPill from "@/components/SegmentedPill";
++import UnderlineTabs from "@/components/UnderlineTabs";
++import Handoff from "@/components/Handoff";
++import { useCountUp } from "@/lib/useCountUp";
++import { LoanListSkeleton } from "@/components/Skeletons";
+ 
+ type DirectionFilter = "ALL" | LoanDirection;
+ 
+@@ -79,20 +84,8 @@ export default function LoansPage() {
+ 
+   const loading = rows === undefined || (rows.length === 0 && !initialSyncDone);
+   const net = round2(totals.toReceive - totals.toPay);
+-
+-  const tab = (value: DirectionFilter, label: string) => (
+-    <button
+-      key={value}
+-      type="button"
+-      onClick={() => setDirection(value)}
+-      aria-pressed={direction === value}
+-      className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium border transition active:scale-95 ${
+-        direction === value ? "bg-ink text-paper border-ink" : "bg-surface text-ink border-line"
+-      }`}
+-    >
+-      {label}
+-    </button>
+-  );
++  const shownReceive = useCountUp(totals.toReceive, !loading);
++  const shownPay = useCountUp(totals.toPay, !loading);
+ 
+   return (
+     <main className="min-h-dvh flex flex-col pb-10">
+@@ -120,11 +113,11 @@ export default function LoansPage() {
+         <div className="grid grid-cols-2 gap-3">
+           <div className="rounded-xl border border-ledger/30 bg-ledger-light px-4 py-3">
+             <p className="font-mono text-[11px] tracking-[0.12em] uppercase text-muted">You&rsquo;ll get</p>
+-            <p className="font-display text-2xl text-ledger mt-1">₹{formatMoney(totals.toReceive)}</p>
++            <p className="font-display text-2xl text-ledger mt-1">₹{formatMoney(shownReceive)}</p>
+           </div>
+           <div className="rounded-xl border border-rust/30 bg-surface px-4 py-3">
+             <p className="font-mono text-[11px] tracking-[0.12em] uppercase text-muted">You owe</p>
+-            <p className="font-display text-2xl text-rust mt-1">₹{formatMoney(totals.toPay)}</p>
++            <p className="font-display text-2xl text-rust mt-1">₹{formatMoney(shownPay)}</p>
+           </div>
+         </div>
+         {totals.toReceive > 0 && totals.toPay > 0 && (
+@@ -135,35 +128,33 @@ export default function LoansPage() {
+       </section>
+ 
+       <div className="px-6 mb-4">
+-        <div className="flex gap-2 mb-3">
+-          {tab("ALL", "All")}
+-          {tab("LENT", "I lent")}
+-          {tab("BORROWED", "I borrowed")}
+-        </div>
+-        <div className="flex gap-4 border-b border-line">
+-          {[
+-            { settled: false, label: "Active" },
+-            { settled: true, label: `Settled${settledCount ? ` (${settledCount})` : ""}` },
+-          ].map((t) => (
+-            <button
+-              key={t.label}
+-              type="button"
+-              onClick={() => setShowSettled(t.settled)}
+-              aria-pressed={showSettled === t.settled}
+-              className={`pb-2 text-sm font-medium -mb-px border-b-2 transition ${
+-                showSettled === t.settled ? "border-ledger text-ledger" : "border-transparent text-muted"
+-              }`}
+-            >
+-              {t.label}
+-            </button>
+-          ))}
+-        </div>
++        <SegmentedPill<DirectionFilter>
++          ariaLabel="Show loans"
++          className="mb-3"
++          value={direction}
++          onChange={setDirection}
++          items={[
++            { value: "ALL", label: "All" },
++            { value: "LENT", label: "I lent" },
++            { value: "BORROWED", label: "I borrowed" },
++          ]}
++          pillClass={() => "border-ink bg-ink"}
++          inactiveTextClass="text-ink"
++          buttonClass="px-3 py-2 text-sm"
++        />
++        <UnderlineTabs
++          activeKey={showSettled ? "settled" : "active"}
++          onChange={(k) => setShowSettled(k === "settled")}
++          tabs={[
++            { key: "active", label: "Active" },
++            { key: "settled", label: `Settled${settledCount ? ` (${settledCount})` : ""}` },
++          ]}
++        />
+       </div>
+ 
+       <div className="flex-1 px-6">
+-        {loading ? (
+-          <p className="font-mono text-sm text-muted">Loading…</p>
+-        ) : visible.length === 0 ? (
++        <Handoff ready={!loading} skeleton={<LoanListSkeleton />}>
++        {visible.length === 0 ? (
+           <div className="border border-dashed border-line rounded-xl p-8 text-center">
+             <p className="text-ink font-medium mb-1">
+               {rows && rows.length === 0
+@@ -195,6 +186,7 @@ export default function LoansPage() {
+             ))}
+           </ul>
+         )}
++        </Handoff>
+       </div>
+ 
+       {showAdd && (
+@@ -258,7 +250,7 @@ function LoanCard({ loan, summary }: { loan: LocalLoan; summary: ReturnType<type
+             aria-valuemax={100}
+           >
+             <div
+-              className={`h-full ${lent ? "bg-ledger" : "bg-rust"}`}
++              className={`bar-fill h-full ${lent ? "bg-ledger" : "bg-rust"}`}
+               style={{ width: `${summary.percentPaid}%` }}
+             />
+           </div>
+diff --git a/src/app/template.tsx b/src/app/template.tsx
+new file mode 100644
+index 0000000..17061f3
+--- /dev/null
++++ b/src/app/template.tsx
+@@ -0,0 +1,5 @@
++// A template (unlike a layout) is re-created on every navigation, so each
++// page fades and rises into place.
++export default function Template({ children }: { children: React.ReactNode }) {
++  return <div className="page-in">{children}</div>;
++}
+diff --git a/src/components/BookOptionsDialog.tsx b/src/components/BookOptionsDialog.tsx
+index 08ba991..e517959 100644
+--- a/src/components/BookOptionsDialog.tsx
++++ b/src/components/BookOptionsDialog.tsx
+@@ -3,6 +3,7 @@
+ import { useEffect, useState } from "react";
+ import type { LocalBook } from "@/lib/db";
+ import { renameBookLocal, deleteBookLocal } from "@/lib/sync";
++import Modal from "@/components/Modal";
+ 
+ type Props = {
+   book: LocalBook;
+@@ -55,17 +56,7 @@ export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
+   }
+ 
+   return (
+-    <div
+-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[12dvh]"
+-      onClick={onClose}
+-    >
+-      <div
+-        role="dialog"
+-        aria-modal="true"
+-        aria-labelledby="book-options-title"
+-        onClick={(e) => e.stopPropagation()}
+-        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
+-      >
++    <Modal labelledBy="book-options-title" onClose={onClose} overlayClassName="p-4 pb-[12dvh]" panelClassName="w-full max-w-sm">
+         {confirmingDelete ? (
+           <>
+             <h2 id="book-options-title" className="font-display text-2xl text-ink mb-2">
+@@ -149,8 +140,6 @@ export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
+               Close
+             </button>
+           </>
+-        )}
+-      </div>
+-    </div>
++        )}</Modal>
+   );
+ }
+diff --git a/src/components/CategoriesDialog.tsx b/src/components/CategoriesDialog.tsx
+index 9dcbc51..cd2d31d 100644
+--- a/src/components/CategoriesDialog.tsx
++++ b/src/components/CategoriesDialog.tsx
+@@ -8,6 +8,7 @@ import {
+   renameCategoryLocal,
+   deleteCategoryLocal,
+ } from "@/lib/sync";
++import Modal from "@/components/Modal";
+ 
+ type Props = {
+   bookId: string;
+@@ -35,17 +36,7 @@ export default function CategoriesDialog({ bookId, categories, onClose }: Props)
+   );
+ 
+   return (
+-    <div
+-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[12dvh]"
+-      onClick={onClose}
+-    >
+-      <div
+-        role="dialog"
+-        aria-modal="true"
+-        aria-labelledby="categories-title"
+-        onClick={(e) => e.stopPropagation()}
+-        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
+-      >
++    <Modal labelledBy="categories-title" onClose={onClose} overlayClassName="p-4 pb-[12dvh]" panelClassName="w-full max-w-sm">
+         <h2 id="categories-title" className="font-display text-2xl text-ink mb-1">
+           Categories
+         </h2>
+@@ -81,9 +72,7 @@ export default function CategoriesDialog({ bookId, categories, onClose }: Props)
+           className="w-full mt-4 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+         >
+           Done
+-        </button>
+-      </div>
+-    </div>
++        </button></Modal>
+   );
+ }
+ 
+diff --git a/src/components/ExportDialog.tsx b/src/components/ExportDialog.tsx
+index 8320109..f326e4a 100644
+--- a/src/components/ExportDialog.tsx
++++ b/src/components/ExportDialog.tsx
+@@ -12,6 +12,7 @@ import {
+   saveFile,
+   type PeriodKey,
+ } from "@/lib/exportBook";
++import Modal from "@/components/Modal";
+ 
+ const PERIODS: { key: PeriodKey; label: string }[] = [
+   { key: "ALL", label: "All time" },
+@@ -94,14 +95,7 @@ export default function ExportDialog({
+     "w-full border border-line bg-paper rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger";
+ 
+   return (
+-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={busy ? undefined : onClose}>
+-      <div
+-        role="dialog"
+-        aria-modal="true"
+-        aria-labelledby="export-title"
+-        onClick={(e) => e.stopPropagation()}
+-        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
+-      >
++    <Modal labelledBy="export-title" onClose={onClose} dismissOnBackdrop={!busy} overlayClassName="p-4" panelClassName="w-full max-w-sm max-h-[92dvh] overflow-y-auto">
+         <h2 id="export-title" className="font-display text-2xl text-ink mb-1">
+           Export report
+         </h2>
+@@ -198,8 +192,6 @@ export default function ExportDialog({
+         </button>
+         <p className="text-xs text-muted mt-3">
+           Marathi and other Indian-language text is supported in the PDF. Emoji may not appear in the PDF; Excel keeps everything.
+-        </p>
+-      </div>
+-    </div>
++        </p></Modal>
+   );
+ }
+diff --git a/src/components/Handoff.tsx b/src/components/Handoff.tsx
+new file mode 100644
+index 0000000..4697978
+--- /dev/null
++++ b/src/components/Handoff.tsx
+@@ -0,0 +1,69 @@
++"use client";
++
++import { useEffect, useRef, useState } from "react";
++
++type Props = {
++  // true once the real content can be shown
++  ready: boolean;
++  // Placeholder shown while !ready
++  skeleton: React.ReactNode;
++  // Wait this long before showing the skeleton, so quick loads never flash it
++  delay?: number;
++  children: React.ReactNode;
++};
++
++// Shows a skeleton while loading, then hands off to the real content: the
++// skeleton fades out on top while the content fades up underneath.
++// If the data is ready fast (the usual case, it's stored on the phone), nothing
++// is shown or animated at all.
++export default function Handoff({ ready, skeleton, delay = 150, children }: Props) {
++  const [skeletonShown, setSkeletonShown] = useState(false); // fade-in has started
++  const [leaving, setLeaving] = useState(false); // skeleton fading out
++  const [animateContent, setAnimateContent] = useState(false);
++  const shownRef = useRef(false);
++
++  useEffect(() => {
++    if (!ready) {
++      shownRef.current = false;
++      setSkeletonShown(false);
++      const t = window.setTimeout(() => {
++        shownRef.current = true;
++        setSkeletonShown(true);
++      }, delay);
++      return () => window.clearTimeout(t);
++    }
++    if (shownRef.current) {
++      // A skeleton was on screen: hand off
++      setAnimateContent(true);
++      setLeaving(true);
++      const t = window.setTimeout(() => {
++        setLeaving(false);
++        shownRef.current = false;
++        setSkeletonShown(false);
++      }, 240);
++      return () => window.clearTimeout(t);
++    }
++  }, [ready, delay]);
++
++  // Content slot first, skeleton second — their positions never change, so
++  // React keeps the content mounted through the whole hand-off.
++  return (
++    <div className="relative">
++      {ready && <div className={animateContent ? "handoff-in" : undefined}>{children}</div>}
++      {(!ready || leaving) && (
++        <div
++          aria-hidden={ready}
++          className={
++            ready
++              ? "skeleton-out pointer-events-none absolute inset-x-0 top-0"
++              : skeletonShown
++                ? "skeleton-in"
++                : "opacity-0"
++          }
++        >
++          {skeleton}
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/src/components/LoanFormDialog.tsx b/src/components/LoanFormDialog.tsx
+index 942e614..00058d5 100644
+--- a/src/components/LoanFormDialog.tsx
++++ b/src/components/LoanFormDialog.tsx
+@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
+ import type { LoanDirection, LocalLoan } from "@/lib/db";
+ import { createLoanLocal, deleteLoanLocal, editLoanLocal } from "@/lib/sync";
+ import { dayToIso, formatMoney, noonIso, round2, toDateInput } from "@/lib/loanUtils";
++import Modal from "@/components/Modal";
+ 
+ const inputClass =
+   "w-full border border-line bg-paper rounded-lg px-3 py-2.5 text-base text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger";
+@@ -122,17 +123,7 @@ export default function LoanFormDialog({
+   };
+ 
+   return (
+-    <div
+-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+-      onClick={onClose}
+-    >
+-      <div
+-        role="dialog"
+-        aria-modal="true"
+-        aria-labelledby="loan-form-title"
+-        onClick={(e) => e.stopPropagation()}
+-        className="w-full max-w-sm max-h-[92dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
+-      >
++    <Modal labelledBy="loan-form-title" onClose={onClose} overlayClassName="p-4" panelClassName="w-full max-w-sm max-h-[92dvh] overflow-y-auto">
+         <h2 id="loan-form-title" className="font-display text-2xl text-ink mb-4">
+           {editing ? "Edit loan" : "New loan"}
+         </h2>
+@@ -281,8 +272,6 @@ export default function LoanFormDialog({
+               </button>
+             )}
+           </div>
+-        )}
+-      </div>
+-    </div>
++        )}</Modal>
+   );
+ }
+diff --git a/src/components/MembersDialog.tsx b/src/components/MembersDialog.tsx
+index 25a1286..bad8fc2 100644
+--- a/src/components/MembersDialog.tsx
++++ b/src/components/MembersDialog.tsx
+@@ -3,6 +3,7 @@
+ import { useCallback, useEffect, useState } from "react";
+ import type { BookRole, LocalBook } from "@/lib/db";
+ import { flushOutbox, forgetBookLocal, pullBooks } from "@/lib/sync";
++import Modal from "@/components/Modal";
+ 
+ type Member = {
+   userId: string;
+@@ -201,17 +202,7 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
+   const linkButton = "text-xs px-3 py-1.5 rounded-md font-medium active:scale-95 transition disabled:opacity-40";
+ 
+   return (
+-    <div
+-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 pb-[8dvh]"
+-      onClick={onClose}
+-    >
+-      <div
+-        role="dialog"
+-        aria-modal="true"
+-        aria-labelledby="members-title"
+-        onClick={(e) => e.stopPropagation()}
+-        className="w-full max-w-sm max-h-[82dvh] overflow-y-auto bg-surface border border-line rounded-2xl p-6 shadow-2xl"
+-      >
++    <Modal labelledBy="members-title" onClose={onClose} overlayClassName="p-4 pb-[8dvh]" panelClassName="w-full max-w-sm max-h-[82dvh] overflow-y-auto">
+         <div className="flex items-start justify-between gap-3 mb-1">
+           <h2 id="members-title" className="font-display text-2xl text-ink">
+             Members
+@@ -474,8 +465,6 @@ export default function MembersDialog({ book, onClose, onLeft }: Props) {
+           className="w-full mt-5 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition"
+         >
+           Done
+-        </button>
+-      </div>
+-    </div>
++        </button></Modal>
+   );
+ }
+diff --git a/src/components/Modal.tsx b/src/components/Modal.tsx
+new file mode 100644
+index 0000000..aba381a
+--- /dev/null
++++ b/src/components/Modal.tsx
+@@ -0,0 +1,114 @@
++"use client";
++
++import { useLayoutEffect, useRef } from "react";
++
++// ---------------------------------------------------------------------------
++// Remember where the last tap landed, so dialogs can grow out of that button.
++// A plain module-level listener: it runs before React handles the click, so by
++// the time a dialog mounts the position is already known.
++// ---------------------------------------------------------------------------
++let lastTap: { x: number; y: number; at: number } | null = null;
++
++if (typeof window !== "undefined") {
++  window.addEventListener(
++    "click",
++    (e) => {
++      const target = e.target as Element | null;
++      const control = target?.closest?.("button, a, [role='button']");
++      if (control) {
++        // Centre of the button — works for taps and for keyboard "clicks"
++        const r = control.getBoundingClientRect();
++        lastTap = { x: r.left + r.width / 2, y: r.top + r.height / 2, at: Date.now() };
++      } else {
++        lastTap = { x: e.clientX, y: e.clientY, at: Date.now() };
++      }
++    },
++    true,
++  );
++}
++
++function reducedMotion() {
++  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
++}
++
++type Props = {
++  onClose: () => void;
++  labelledBy: string;
++  // Classes for the dimmed full-screen layer (padding, vertical offset…)
++  overlayClassName?: string;
++  // Classes for the card itself (width, max height, scrolling…)
++  panelClassName?: string;
++  // Set to false to ignore taps on the dimmed area (e.g. while busy)
++  dismissOnBackdrop?: boolean;
++  children: React.ReactNode;
++};
++
++export default function Modal({
++  onClose,
++  labelledBy,
++  overlayClassName = "",
++  panelClassName = "",
++  dismissOnBackdrop = true,
++  children,
++}: Props) {
++  const overlayRef = useRef<HTMLDivElement>(null);
++  const panelRef = useRef<HTMLDivElement>(null);
++
++  // 1) Grow from the tapped button. offset* values ignore transforms, so they
++  //    are correct even though the card starts the animation scaled down.
++  useLayoutEffect(() => {
++    const panel = panelRef.current;
++    if (!panel) return;
++    const fresh = lastTap && Date.now() - lastTap.at < 1500;
++    const ox = fresh ? lastTap!.x : window.innerWidth / 2;
++    const oy = fresh ? lastTap!.y : window.innerHeight / 2;
++    panel.style.transformOrigin = `${ox - panel.offsetLeft}px ${oy - panel.offsetTop}px`;
++  }, []);
++
++  // 2) Shrink back on the way out. React removes the dialog instantly, so we
++  //    leave a non-interactive copy behind that plays the exit animation.
++  //    (The copy is only added if the real node was actually removed — in
++  //    React's dev Strict Mode the effect cleans up once while still mounted.)
++  useLayoutEffect(() => {
++    const node = overlayRef.current;
++    return () => {
++      if (!node || reducedMotion()) return;
++      const ghost = node.cloneNode(true) as HTMLElement;
++      const parent = node.parentNode ?? document.body;
++      queueMicrotask(() => {
++        if (node.isConnected) return; // still mounted (Strict Mode), not a real close
++        ghost.removeAttribute("id");
++        ghost.setAttribute("aria-hidden", "true");
++        ghost.setAttribute("inert", "");
++        ghost.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
++        ghost.classList.remove("modal-backdrop-in");
++        ghost.classList.add("modal-ghost");
++        (parent.isConnected ? parent : document.body).appendChild(ghost);
++        const remove = () => ghost.remove();
++        ghost.addEventListener("animationend", (e) => {
++          if (e.target === ghost) remove();
++        });
++        window.setTimeout(remove, 400); // safety net
++      });
++    };
++  }, []);
++
++  return (
++    <div
++      ref={overlayRef}
++      className={`modal-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 ${overlayClassName}`}
++      onClick={dismissOnBackdrop ? onClose : undefined}
++    >
++      <div
++        ref={panelRef}
++        role="dialog"
++        aria-modal="true"
++        aria-labelledby={labelledBy}
++        onClick={(e) => e.stopPropagation()}
++        className={`modal-panel-in bg-surface border border-line rounded-2xl p-6 shadow-2xl ${panelClassName}`}
++      >
++        {children}
++      </div>
++    </div>
++  );
++}
+diff --git a/src/components/SegmentedPill.tsx b/src/components/SegmentedPill.tsx
+new file mode 100644
+index 0000000..8f1d285
+--- /dev/null
++++ b/src/components/SegmentedPill.tsx
+@@ -0,0 +1,99 @@
++"use client";
++
++import { useLayoutEffect, useRef, useState } from "react";
++
++type Item<T extends string> = {
++  value: T;
++  label: React.ReactNode;
++  // Small second line under the label (optional)
++  hint?: string;
++};
++
++type Props<T extends string> = {
++  items: Item<T>[];
++  value: T;
++  onChange: (v: T) => void;
++  ariaLabel: string;
++  // Classes for the sliding pill, per option — lets the pill change colour as
++  // it glides (e.g. rust for Debit, green for Credit).
++  pillClass: (v: T) => string;
++  // Padding / text size of each button
++  buttonClass?: string;
++  // Text colour of the buttons that are not selected
++  inactiveTextClass?: string;
++  className?: string;
++};
++
++const GAP = "0.5rem"; // keep in sync with `gap-2`
++
++// A row of buttons with ONE highlighted pill that glides to whichever button
++// is tapped, instead of each button changing colour on its own.
++export default function SegmentedPill<T extends string>({
++  items,
++  value,
++  onChange,
++  ariaLabel,
++  pillClass,
++  buttonClass = "px-3 py-2.5 text-sm",
++  inactiveTextClass = "text-muted",
++  className = "",
++}: Props<T>) {
++  const index = Math.max(
++    0,
++    items.findIndex((i) => i.value === value),
++  );
++  const n = items.length;
++
++  // Don't animate the very first paint (the pill would slide in from the left)
++  const [ready, setReady] = useState(false);
++  const first = useRef(true);
++  useLayoutEffect(() => {
++    if (first.current) {
++      first.current = false;
++      setReady(true);
++    }
++  }, []);
++
++  return (
++    <div
++      role="group"
++      aria-label={ariaLabel}
++      className={`relative isolate grid gap-2 ${className}`}
++      style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
++    >
++      {/* The gliding pill */}
++      <span
++        aria-hidden
++        className={`pointer-events-none absolute inset-y-0 left-0 z-10 rounded-lg border-2 ${
++          ready ? "pill-glide" : ""
++        } ${pillClass(value)}`}
++        style={{
++          width: `calc((100% - ${GAP} * ${n - 1}) / ${n})`,
++          transform: `translateX(calc(${index} * (100% + ${GAP})))`,
++        }}
++      />
++      {items.map((item) => {
++        const active = item.value === value;
++        return (
++          <button
++            key={item.value}
++            type="button"
++            aria-pressed={active}
++            onClick={() => onChange(item.value)}
++            className={`relative min-w-0 rounded-lg border-2 border-line bg-surface text-center font-medium transition-colors duration-200 ${buttonClass} ${
++              active ? "text-paper" : inactiveTextClass
++            }`}
++          >
++            {/* Labels sit above the pill (z-20) so they stay readable */}
++            <span className="relative z-20 block whitespace-nowrap">{item.label}</span>
++            {item.hint && (
++              <span className="relative z-20 block whitespace-nowrap text-xs font-normal">
++                {item.hint}
++              </span>
++            )}
++          </button>
++        );
++      })}
++    </div>
++  );
++}
+diff --git a/src/components/Skeletons.tsx b/src/components/Skeletons.tsx
+new file mode 100644
+index 0000000..fb59f1e
+--- /dev/null
++++ b/src/components/Skeletons.tsx
+@@ -0,0 +1,62 @@
++// Placeholder shapes that match the real screens, so nothing jumps on hand-off.
++
++function Bar({ className = "" }: { className?: string }) {
++  return <div className={`skeleton rounded-md ${className}`} />;
++}
++
++export function BookListSkeleton({ rows = 4 }: { rows?: number }) {
++  return (
++    <div role="status" aria-label="Loading books">
++      {Array.from({ length: rows }).map((_, i) => (
++        <div key={i} className="ledger-row py-4 flex items-center justify-between">
++          <div className="flex-1 min-w-0">
++            <Bar className="h-4 w-2/5 mb-2" />
++            <Bar className="h-3 w-3/5" />
++          </div>
++          <div className="flex items-center gap-3 pl-3">
++            <Bar className="h-7 w-16" />
++            <Bar className="h-8 w-8" />
++          </div>
++        </div>
++      ))}
++    </div>
++  );
++}
++
++export function EntryListSkeleton({ groups = 2, rows = 3 }: { groups?: number; rows?: number }) {
++  return (
++    <div role="status" aria-label="Loading entries" className="space-y-6">
++      {Array.from({ length: groups }).map((_, g) => (
++        <div key={g}>
++          <Bar className="h-10 w-full rounded-lg mb-2" />
++          {Array.from({ length: rows }).map((_, r) => (
++            <div key={r} className="ledger-row px-3 py-3 flex items-center justify-between">
++              <div className="flex-1 min-w-0">
++                <Bar className="h-4 w-1/2 mb-2" />
++                <Bar className="h-3 w-1/4" />
++              </div>
++              <Bar className="h-4 w-16" />
++            </div>
++          ))}
++        </div>
++      ))}
++    </div>
++  );
++}
++
++export function LoanListSkeleton({ rows = 3 }: { rows?: number }) {
++  return (
++    <ul role="status" aria-label="Loading loans" className="space-y-2">
++      {Array.from({ length: rows }).map((_, i) => (
++        <li key={i} className="bg-surface border border-line rounded-lg px-3 py-3">
++          <div className="flex items-center justify-between mb-2">
++            <Bar className="h-4 w-1/3" />
++            <Bar className="h-4 w-16" />
++          </div>
++          <Bar className="h-3 w-1/4 mb-3" />
++          <Bar className="h-1.5 w-full rounded-full" />
++        </li>
++      ))}
++    </ul>
++  );
++}
+diff --git a/src/components/SortableEntry.tsx b/src/components/SortableEntry.tsx
+index d2270b5..a00d67d 100644
+--- a/src/components/SortableEntry.tsx
++++ b/src/components/SortableEntry.tsx
+@@ -13,12 +13,15 @@ export default function SortableEntry({
+   canDrag,
+   className,
+   onClick,
++  enter = false,
+   children,
+ }: {
+   id: string;
+   canDrag: boolean;
+   className?: string;
+   onClick?: () => void;
++  // Slide in (for entries that were just added)
++  enter?: boolean;
+   children: (handle: ReactNode) => ReactNode;
+ }) {
+   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
+@@ -55,7 +58,7 @@ export default function SortableEntry({
+         zIndex: isDragging ? 10 : undefined,
+       }}
+       onClick={onClick}
+-      className={`${className ?? ""} ${isDragging ? "shadow-lg ring-2 ring-ledger/40" : ""}`}
++      className={`${className ?? ""} ${enter ? "entry-in" : ""} ${isDragging ? "shadow-lg ring-2 ring-ledger/40" : ""}`}
+     >
+       {children(handle)}
+     </li>
+diff --git a/src/components/ThemeToggle.tsx b/src/components/ThemeToggle.tsx
+index ef6afb7..1d6a9f3 100644
+--- a/src/components/ThemeToggle.tsx
++++ b/src/components/ThemeToggle.tsx
+@@ -54,6 +54,8 @@ export default function ThemeToggle({ className = "" }: { className?: string })
+       className={`inline-flex items-center justify-center w-5 h-5 text-muted hover:text-ink transition ${className}`}
+     >
+       <svg
++        key={pref}
++        className="icon-pop"
+         width="16"
+         height="16"
+         viewBox="0 0 24 24"
+diff --git a/src/components/UnderlineTabs.tsx b/src/components/UnderlineTabs.tsx
+new file mode 100644
+index 0000000..4f50acc
+--- /dev/null
++++ b/src/components/UnderlineTabs.tsx
+@@ -0,0 +1,71 @@
++"use client";
++
++import { useLayoutEffect, useRef, useState } from "react";
++
++type Tab = { key: string; label: string };
++
++type Props = {
++  tabs: Tab[];
++  activeKey: string;
++  onChange: (key: string) => void;
++  className?: string;
++};
++
++// Text tabs with a single underline that slides (and resizes) to the active tab
++export default function UnderlineTabs({ tabs, activeKey, onChange, className = "" }: Props) {
++  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
++  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
++  const [animate, setAnimate] = useState(false);
++
++  // Measure after every render: labels can change width, e.g. "Settled (3)"
++  useLayoutEffect(() => {
++    const el = refs.current[activeKey];
++    if (!el) return;
++    setBar((prev) =>
++      prev && prev.left === el.offsetLeft && prev.width === el.offsetWidth
++        ? prev
++        : { left: el.offsetLeft, width: el.offsetWidth },
++    );
++  });
++
++  // Turn the transition on only after the first position is in place
++  useLayoutEffect(() => {
++    if (bar && !animate) {
++      const id = requestAnimationFrame(() => setAnimate(true));
++      return () => cancelAnimationFrame(id);
++    }
++  }, [bar, animate]);
++
++  return (
++    <div className={`relative flex gap-4 border-b border-line ${className}`}>
++      {tabs.map((t) => {
++        const active = t.key === activeKey;
++        return (
++          <button
++            key={t.key}
++            ref={(el) => {
++              refs.current[t.key] = el;
++            }}
++            type="button"
++            onClick={() => onChange(t.key)}
++            aria-pressed={active}
++            className={`pb-2 text-sm font-medium transition-colors duration-200 ${
++              active ? "text-ledger" : "text-muted"
++            }`}
++          >
++            {t.label}
++          </button>
++        );
++      })}
++      {bar && (
++        <span
++          aria-hidden
++          className={`pointer-events-none absolute -bottom-px h-0.5 rounded-full bg-ledger ${
++            animate ? "transition-[transform,width] duration-300 ease-[cubic-bezier(0.34,1.2,0.5,1)]" : ""
++          }`}
++          style={{ left: 0, width: bar.width, transform: `translateX(${bar.left}px)` }}
++        />
++      )}
++    </div>
++  );
++}
+diff --git a/src/components/UsernameDialog.tsx b/src/components/UsernameDialog.tsx
+index f8ffb58..841e86d 100644
+--- a/src/components/UsernameDialog.tsx
++++ b/src/components/UsernameDialog.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { useEffect, useState } from "react";
+ import { saveUsername, type Profile } from "@/lib/profile";
++import Modal from "@/components/Modal";
+ 
+ // Choose (or change) your username — the name other people see next to the
+ // entries you add or edit. Your email is never shown.
+@@ -49,14 +50,7 @@ export default function UsernameDialog({
+   }
+ 
+   return (
+-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+-      <div
+-        role="dialog"
+-        aria-modal="true"
+-        aria-labelledby="username-title"
+-        onClick={(e) => e.stopPropagation()}
+-        className="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 shadow-2xl"
+-      >
++    <Modal labelledBy="username-title" onClose={onClose} overlayClassName="p-4" panelClassName="w-full max-w-sm">
+         <h2 id="username-title" className="font-display text-2xl text-ink mb-1">
+           {initial ? "Change username" : "Choose a username"}
+         </h2>
+@@ -106,8 +100,6 @@ export default function UsernameDialog({
+               {saving ? "Saving…" : "Save"}
+             </button>
+           </div>
+-        </form>
+-      </div>
+-    </div>
++        </form></Modal>
+   );
+ }
+diff --git a/src/lib/useCountUp.ts b/src/lib/useCountUp.ts
+new file mode 100644
+index 0000000..d33ad29
+--- /dev/null
++++ b/src/lib/useCountUp.ts
+@@ -0,0 +1,42 @@
++"use client";
++
++import { useEffect, useRef, useState } from "react";
++
++// Smoothly counts a number up or down to its new value whenever it changes.
++// `animate` should be false while data is still loading: the first real value
++// is shown straight away instead of counting up from zero.
++export function useCountUp(target: number, animate = true, duration = 600) {
++  const [value, setValue] = useState(target);
++  const shown = useRef(target); // what's on screen right now
++  const wasAnimating = useRef(false);
++
++  useEffect(() => {
++    const snap = () => {
++      shown.current = target;
++      setValue(target);
++    };
++    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
++    if (!animate || !wasAnimating.current || reduced) {
++      wasAnimating.current = animate;
++      snap();
++      return;
++    }
++    const from = shown.current;
++    if (from === target) return;
++
++    let frame = 0;
++    const start = performance.now();
++    const tick = (now: number) => {
++      const t = Math.min(1, (now - start) / duration);
++      const eased = 1 - Math.pow(1 - t, 3); // ease-out
++      const v = t === 1 ? target : from + (target - from) * eased;
++      shown.current = v;
++      setValue(v);
++      if (t < 1) frame = requestAnimationFrame(tick);
++    };
++    frame = requestAnimationFrame(tick);
++    return () => cancelAnimationFrame(frame);
++  }, [target, animate, duration]);
++
++  return value;
++}

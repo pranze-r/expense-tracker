@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -41,6 +41,11 @@ import MembersDialog from "@/components/MembersDialog";
 import CategoryPicker from "@/components/CategoryPicker";
 import CategoriesDialog from "@/components/CategoriesDialog";
 import ExportDialog from "@/components/ExportDialog";
+import SegmentedPill from "@/components/SegmentedPill";
+import Handoff from "@/components/Handoff";
+import Collapsible from "@/components/Collapsible";
+import { useCountUp } from "@/lib/useCountUp";
+import { EntryListSkeleton } from "@/components/Skeletons";
 
 // 1,23,456.50 — Indian digit grouping, always two decimals
 function formatMoney(n: number) {
@@ -70,6 +75,14 @@ function dayLabel(key: string) {
   });
 }
 
+// "Today" / "Yesterday" / "20 Oct" — short enough for the add-entry summary line
+function shortDay(key: string) {
+  if (!key) return "Pick a date";
+  const l = dayLabel(key);
+  if (l === "Today" || l === "Yesterday") return l;
+  return new Date(`${key}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
 export default function BookDetailPage() {
   const { bookId } = useParams<{ bookId: string }>();
   const router = useRouter();
@@ -90,6 +103,27 @@ export default function BookDetailPage() {
   // Optional — left blank, the entry gets the current time
   const [entryTime, setEntryTime] = useState("");
   const [adding, setAdding] = useState(false);
+  // The date / time / category part of the add-entry form is tucked away until asked for
+  const [showDetails, setShowDetails] = useState(false);
+
+  // Only the entries scroll; the header shrinks a little once they have
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollTick = useRef(false);
+  const [compact, setCompact] = useState(false);
+  const onListScroll = useCallback(() => {
+    if (scrollTick.current) return;
+    scrollTick.current = true;
+    requestAnimationFrame(() => {
+      scrollTick.current = false;
+      const el = listRef.current;
+      if (!el) return;
+      const top = el.scrollTop;
+      const room = el.scrollHeight - el.clientHeight;
+      // Different on/off thresholds, and only when there is plenty to scroll,
+      // so shrinking the header can't flip the state back and forth
+      setCompact((prev) => (prev ? top > 4 : top > 28 && room > 140));
+    });
+  }, []);
   // Your own id, to mark your entries "(you)" — read after mount (it lives in
   // this device's storage, which the server render can't see)
   const [myId, setMyId] = useState<string | null>(null);
@@ -255,6 +289,19 @@ export default function BookDetailPage() {
   const totalOut = list.filter((t) => t.type !== "CREDIT").reduce((sum, t) => sum + t.amount, 0);
   const balance = totalIn - totalOut;
 
+  // Numbers in the header roll to their new value instead of jumping
+  const shownBalance = useCountUp(Math.abs(balance), !loading);
+  const shownIn = useCountUp(totalIn, !loading);
+  const shownOut = useCountUp(totalOut, !loading);
+
+  // Entries that show up after the list first appeared (added here, or synced
+  // from someone else) slide in; the ones already there don't animate.
+  const knownIds = useRef<Set<string> | null>(null);
+  const isFresh = (id: string) => knownIds.current !== null && !knownIds.current.has(id);
+  useEffect(() => {
+    if (!loading && transactions) knownIds.current = new Set(transactions.map((t) => t.id));
+  });
+
   // Entries are already sorted (newest day first); bucket them by calendar day.
   const dayGroups: { key: string; items: typeof list; net: number }[] = [];
   for (const t of list) {
@@ -305,9 +352,13 @@ export default function BookDetailPage() {
   }
 
   return (
-    <main className="min-h-dvh flex flex-col">
-      <header className="px-6 pt-6 pb-4">
-        <div className="flex items-center justify-between mb-4">
+    <main className="book-shell h-dvh flex flex-col overflow-hidden">
+      <header
+        className={`relative z-20 bg-paper px-6 pt-4 pb-3 transition-shadow duration-300 ${
+          compact ? "shadow-[0_8px_14px_-10px_rgb(0_0_0/0.35)]" : ""
+        }`}
+      >
+        <div className="flex items-center justify-between mb-3">
           <Link href="/books" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink transition">
             <span className="font-mono">←</span> All books
           </Link>
@@ -339,28 +390,57 @@ export default function BookDetailPage() {
             )}
           </div>
         </div>
-        <p className="font-mono text-xs tracking-[0.2em] uppercase text-muted mb-1">
-          {book ? (updating ? "Book · updating…" : "Book") : "Loading…"}
-        </p>
-        <h1 className="font-display text-3xl text-ink mb-4">{book?.name ?? "…"}</h1>
 
-        <p className="font-mono text-xs uppercase tracking-[0.15em] text-muted mb-1">Balance</p>
-        <p className={`font-mono text-3xl mb-3 ${balance < 0 ? "text-rust" : "text-ink"}`}>
-          {balance < 0 ? "−" : ""}₹{formatMoney(Math.abs(balance))}
-        </p>
-        <div className="flex gap-6 font-mono text-sm">
-          <p className="text-muted">
-            In <span className="text-ledger">+₹{formatMoney(totalIn)}</span>
-          </p>
-          <p className="text-muted">
-            Out <span className="text-rust">−₹{formatMoney(totalOut)}</span>
-          </p>
+        <div className="flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <Collapsible open={!compact}>
+              <p className="font-mono text-xs tracking-[0.2em] uppercase text-muted mb-1">
+                {book ? (updating ? "Book · updating…" : "Book") : "Loading…"}
+              </p>
+            </Collapsible>
+            <h1
+              className={`font-display text-ink truncate transition-[font-size] duration-300 ${
+                compact ? "text-2xl" : "text-3xl"
+              }`}
+            >
+              {book?.name ?? "…"}
+            </h1>
+          </div>
+          <div className="text-right flex-shrink-0">
+            <Collapsible open={!compact}>
+              <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-muted">Balance</p>
+            </Collapsible>
+            <p
+              className={`font-mono transition-[font-size] duration-300 ${
+                compact ? "text-2xl" : "text-3xl"
+              } ${balance < 0 ? "text-rust" : "text-ink"}`}
+            >
+              {balance < 0 ? "−" : ""}₹{formatMoney(shownBalance)}
+            </p>
+          </div>
         </div>
+        <Collapsible open={!compact}>
+          <div className="flex gap-6 font-mono text-sm pt-1.5">
+            <p className="text-muted">
+              In <span className="text-ledger">+₹{formatMoney(shownIn)}</span>
+            </p>
+            <p className="text-muted">
+              Out <span className="text-rust">−₹{formatMoney(shownOut)}</span>
+            </p>
+          </div>
+        </Collapsible>
       </header>
 
       {canEditEntries ? (
-        <form onSubmit={addTransaction} className="px-6 pb-6 flex flex-col gap-2">
-          <TypeToggle value={type} onChange={setType} />
+        <form
+          onSubmit={addTransaction}
+          // If a hidden required field (the date) is empty, open the details so it can be fixed
+          onInvalidCapture={() => setShowDetails(true)}
+          className="relative z-10 px-6 pb-3 border-b border-line"
+        >
+          <div className="mb-2">
+            <TypeToggle value={type} onChange={setType} />
+          </div>
           <div className="flex gap-2">
             <input
               type="number"
@@ -370,63 +450,118 @@ export default function BookDetailPage() {
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="Amount"
-              className="w-28 shrink-0 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+              aria-label="Amount"
+              className="w-24 shrink-0 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink font-mono focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
             />
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={type === "DEBIT" ? "What was it for?" : "Where did it come from?"}
-              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+              aria-label="Note"
+              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
             />
+            <button
+              type="submit"
+              disabled={adding}
+              title={type === "DEBIT" ? "Add debit (money out)" : "Add credit (money in)"}
+              className={`${
+                type === "DEBIT" ? "bg-rust" : "bg-ledger"
+              } text-paper w-14 shrink-0 rounded-lg text-sm font-medium disabled:opacity-50 active:scale-95 transition`}
+            >
+              {adding ? "…" : "Add"}
+            </button>
           </div>
-          <div className="flex gap-2">
-            <input
-              type="date"
-              required
-              aria-label="Date"
-              value={entryDate}
-              onChange={(e) => setEntryDate(e.target.value)}
-              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
-            />
-            <input
-              type="time"
-              aria-label="Time (optional — blank uses the current time)"
-              title="Time (optional — blank uses the current time)"
-              value={entryTime}
-              onChange={(e) => setEntryTime(e.target.value)}
-              className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
-            />
-          </div>
-          <p className="-mt-1 text-xs text-muted">Time is optional — leave it blank to use the current time.</p>
-          <CategoryPicker
-            categories={categoryList}
-            value={stillExists(categoryId)}
-            onChange={setCategoryId}
-            onCreate={(name) => createCategoryLocal(bookId, name)}
-            onAddStarter={() => addStarterCategories(bookId)}
-            canEdit={canEditCategories}
-            onManage={() => setShowCategories(true)}
-          />
           <button
-            type="submit"
-            disabled={adding}
-            className={`${
-              type === "DEBIT" ? "bg-rust" : "bg-ledger"
-            } text-paper px-4 py-2.5 rounded-lg text-sm font-medium disabled:opacity-50 active:scale-95 transition`}
+            type="button"
+            onClick={() => setShowDetails((v) => !v)}
+            aria-expanded={showDetails}
+            className={`mt-2 w-full flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm active:scale-[0.99] transition ${
+              showDetails ? "border-ledger/50 bg-ledger-light" : "border-line bg-surface hover:border-ledger/40"
+            }`}
           >
-            {adding ? "Adding…" : type === "DEBIT" ? "Add debit (money out)" : "Add credit (money in)"}
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              className="shrink-0 text-muted"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M3 10h18M8 3v4M16 3v4" />
+            </svg>
+            <span className="min-w-0 flex-1 truncate text-ink">
+              {shortDay(entryDate)} · {entryTime || "now"}
+              {stillExists(categoryId) ? ` · ${categoryNames.get(categoryId!)}` : ""}
+            </span>
+            <span className="shrink-0 flex items-center gap-1 text-xs font-medium text-ledger">
+              {showDetails ? "Done" : "Change"}
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+                className={`transition-transform duration-300 ${showDetails ? "rotate-180" : ""}`}
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </span>
           </button>
+          <Collapsible open={showDetails}>
+            <div className="pt-2 flex flex-col gap-2">
+              <div className="flex gap-2">
+                <input
+                  type="date"
+                  required
+                  aria-label="Date"
+                  value={entryDate}
+                  onChange={(e) => setEntryDate(e.target.value)}
+                  className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                />
+                <input
+                  type="time"
+                  aria-label="Time (optional — blank uses the current time)"
+                  title="Time (optional — blank uses the current time)"
+                  value={entryTime}
+                  onChange={(e) => setEntryTime(e.target.value)}
+                  className="min-w-0 flex-1 border border-line bg-surface rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+                />
+              </div>
+              <p className="-mt-1 text-xs text-muted">Time is optional — leave it blank to use the current time.</p>
+              <CategoryPicker
+                categories={categoryList}
+                value={stillExists(categoryId)}
+                onChange={setCategoryId}
+                onCreate={(name) => createCategoryLocal(bookId, name)}
+                onAddStarter={() => addStarterCategories(bookId)}
+                canEdit={canEditCategories}
+                onManage={() => setShowCategories(true)}
+              />
+            </div>
+          </Collapsible>
         </form>
       ) : (
-        <p className="mx-6 mb-6 rounded-lg bg-paper border border-line px-3 py-2.5 text-sm text-muted">
+        <p className="mx-6 mb-3 rounded-lg bg-paper border border-line px-3 py-2.5 text-sm text-muted">
           You have view-only access to this book.
         </p>
       )}
 
-      <div className="flex-1 px-6 pb-8">
-        {loading ? (
-          <p className="font-mono text-sm text-muted">Loading entries…</p>
-        ) : transactions.length === 0 ? (
+      <div
+        ref={listRef}
+        onScroll={onListScroll}
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pt-3 pb-10 [scrollbar-width:thin]"
+      >
+        <Handoff ready={!loading} skeleton={<EntryListSkeleton />}>
+        {transactions && (transactions.length === 0 ? (
           <div className="border border-dashed border-line rounded-xl p-8 text-center">
             <p className="text-ink font-medium mb-1">No entries yet</p>
             <p className="text-muted text-sm">Add your first debit or credit above.</p>
@@ -437,6 +572,7 @@ export default function BookDetailPage() {
               const collapsed = collapsedDays.has(g.key);
               return (
                 <section key={g.key}>
+                  <div className="sticky top-0 z-10 bg-paper pb-2">
                   <button
                     type="button"
                     onClick={() => toggleDay(g.key)}
@@ -465,7 +601,20 @@ export default function BookDetailPage() {
                       {g.net < 0 ? "−" : "+"}₹{formatMoney(Math.abs(g.net))}
                     </span>
                   </button>
-                  {!collapsed && (
+                  </div>
+                  <div
+                    aria-hidden={collapsed}
+                    ref={(el) => {
+                      // Hidden rows must not be tabbable or tappable
+                      if (!el) return;
+                      if (collapsed) el.setAttribute("inert", "");
+                      else el.removeAttribute("inert");
+                    }}
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      collapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
+                    }`}
+                  >
+                  <div className="min-h-0 overflow-clip -mx-1 px-1 -mb-1 pb-1">
                     <DndContext
                       id={`day-${g.key}`}
                       sensors={sensors}
@@ -474,7 +623,7 @@ export default function BookDetailPage() {
                       onDragEnd={(e) => handleDragEnd(g.items, e)}
                     >
                     <SortableContext items={g.items.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-                    <ul className="pt-2 space-y-2">
+                    <ul className="space-y-2">
                       {g.items.map((t) =>
                   editingId === t.id ? (
                     <li key={t.id} className="bg-surface border border-ledger/40 rounded-lg px-3 py-3">
@@ -553,6 +702,7 @@ export default function BookDetailPage() {
                       // Only while nothing is being edited, and only if there's something to reorder
                       canDrag={canEditEntries && g.items.length > 1 && editingId === null}
                       onClick={canEditEntries ? () => startEditing(t) : undefined}
+                      enter={isFresh(t.id)}
                       className={`bg-surface border border-line rounded-lg px-3 py-3 flex justify-between items-center ${
                         canEditEntries ? "cursor-pointer active:bg-ledger-light/40 transition" : ""
                       }`}
@@ -603,12 +753,14 @@ export default function BookDetailPage() {
                     </ul>
                     </SortableContext>
                     </DndContext>
-                  )}
+                  </div>
+                  </div>
                 </section>
               );
             })}
           </div>
-        )}
+        ))}
+        </Handoff>
       </div>
 
       {showMembers && book && (
@@ -644,32 +796,19 @@ function TypeToggle({
   onChange: (v: TransactionType) => void;
   compact?: boolean;
 }) {
-  // Two separate buttons with a gap between them (not segments packed
-  // inside one tinted box), so they can never sit on top of each other.
-  const option = (kind: TransactionType, sign: string, label: string, hint: string, activeClass: string) => {
-    const active = value === kind;
-    return (
-      <button
-        type="button"
-        aria-pressed={active}
-        onClick={() => onChange(kind)}
-        className={`min-w-0 flex-1 rounded-lg border-2 text-center font-medium transition ${
-          compact ? "px-2 py-1.5 text-xs" : "px-3 py-2.5 text-sm"
-        } ${active ? activeClass : "border-line bg-surface text-muted"}`}
-      >
-        <span className="block whitespace-nowrap">
-          {sign} {label}
-        </span>
-        {!compact && <span className="block whitespace-nowrap text-xs font-normal">{hint}</span>}
-      </button>
-    );
-  };
-
+  // One pill that glides between Debit and Credit, changing colour on the way
   return (
-    <div role="group" aria-label="Entry type" className="flex gap-2">
-      {option("DEBIT", "−", "Debit", "money out", "border-rust bg-rust text-paper")}
-      {option("CREDIT", "+", "Credit", "money in", "border-ledger bg-ledger text-paper")}
-    </div>
+    <SegmentedPill<TransactionType>
+      ariaLabel="Entry type"
+      value={value}
+      onChange={onChange}
+      items={[
+        { value: "DEBIT", label: "− Debit", hint: compact ? undefined : "money out" },
+        { value: "CREDIT", label: "+ Credit", hint: compact ? undefined : "money in" },
+      ]}
+      pillClass={(v) => (v === "DEBIT" ? "border-rust bg-rust" : "border-ledger bg-ledger")}
+      buttonClass={compact ? "px-2 py-1.5 text-xs" : "px-3 py-2.5 text-sm"}
+    />
   );
 }
 

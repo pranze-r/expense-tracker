@@ -1,0 +1,22 @@
+diff --git a/src/app/books/[bookId]/page.tsx b/src/app/books/[bookId]/page.tsx
+index d8783f1..92478f3 100644
+--- a/src/app/books/[bookId]/page.tsx
++++ b/src/app/books/[bookId]/page.tsx
+@@ -400,7 +400,7 @@ export default function BookDetailPage() {
+             </Collapsible>
+             <h1
+               className={`font-display text-ink truncate transition-[font-size] duration-300 ${
+-                compact ? "text-xl" : "text-2xl"
++                compact ? "text-2xl" : "text-3xl"
+               }`}
+             >
+               {book?.name ?? "…"}
+@@ -412,7 +412,7 @@ export default function BookDetailPage() {
+             </Collapsible>
+             <p
+               className={`font-mono transition-[font-size] duration-300 ${
+-                compact ? "text-xl" : "text-2xl"
++                compact ? "text-2xl" : "text-3xl"
+               } ${balance < 0 ? "text-rust" : "text-ink"}`}
+             >
+               {balance < 0 ? "−" : ""}₹{formatMoney(shownBalance)}
