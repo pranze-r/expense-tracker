@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { LocalBook } from "@/lib/db";
 import { renameBookLocal, deleteBookLocal } from "@/lib/sync";
 import Modal from "@/components/Modal";
+import HoldToConfirmButton from "@/components/HoldToConfirmButton";
 
 type Props = {
   book: LocalBook;
@@ -18,7 +19,6 @@ function plural(n: number, one: string, many: string) {
 
 export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
   const [name, setName] = useState(book.name);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Escape closes the card, and the page behind doesn't scroll under it
@@ -56,90 +56,62 @@ export default function BookOptionsDialog({ book, onClose, onDeleted }: Props) {
   }
 
   return (
-    <Modal labelledBy="book-options-title" onClose={onClose} overlayClassName="p-4 pb-[12dvh]" panelClassName="w-full max-w-sm">
-        {confirmingDelete ? (
-          <>
-            <h2 id="book-options-title" className="font-display text-2xl text-ink mb-2">
-              Delete &ldquo;{book.name}&rdquo;?
-            </h2>
-            <p className="text-sm text-muted mb-1">
-              This permanently deletes the book and its{" "}
-              {plural(book.transactionCount, "entry", "entries")}.
-            </p>
-            {others > 0 && (
-              <p className="text-sm text-muted mb-1">
-                {plural(others, "other member", "other members")} will lose access.
-              </p>
-            )}
-            <p className="text-sm text-rust font-medium mb-5">This can&rsquo;t be undone.</p>
+    <Modal
+      labelledBy="book-options-title"
+      onClose={onClose}
+      overlayClassName="p-4 pb-[12dvh]"
+      panelClassName="w-full max-w-sm"
+    >
+      <h2 id="book-options-title" className="font-display text-2xl text-ink mb-5">
+        Book options
+      </h2>
 
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(false)}
-                disabled={busy}
-                className="flex-1 border border-line bg-surface text-ink px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={remove}
-                disabled={busy}
-                className="flex-1 bg-rust text-paper px-4 py-2.5 rounded-lg text-sm font-medium active:scale-95 transition disabled:opacity-50"
-              >
-                {busy ? "Deleting…" : "Delete forever"}
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h2 id="book-options-title" className="font-display text-2xl text-ink mb-5">
-              Book options
-            </h2>
+      <form onSubmit={rename}>
+        <label htmlFor="rename-book" className="text-sm text-muted block mb-1">
+          Book name
+        </label>
+        <input
+          id="rename-book"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={60}
+          className="w-full border border-line bg-paper rounded-lg px-3 py-2.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
+        />
+        <button
+          type="submit"
+          disabled={!canSave}
+          className="w-full mt-3 bg-ledger text-paper px-4 py-2.5 rounded-lg text-sm font-medium disabled:opacity-40 active:scale-95 transition"
+        >
+          Save name
+        </button>
+      </form>
 
-            <form onSubmit={rename}>
-              <label htmlFor="rename-book" className="text-sm text-muted block mb-1">
-                Book name
-              </label>
-              <input
-                id="rename-book"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={60}
-                className="w-full border border-line bg-paper rounded-lg px-3 py-2.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-ledger/40 focus:border-ledger"
-              />
-              <button
-                type="submit"
-                disabled={!canSave}
-                className="w-full mt-3 bg-ledger text-paper px-4 py-2.5 rounded-lg text-sm font-medium disabled:opacity-40 active:scale-95 transition"
-              >
-                Save name
-              </button>
-            </form>
+      <div className="border-t border-line mt-6 pt-5">
+        <p className="text-sm font-medium text-ink mb-1">Delete this book</p>
+        <p className="text-sm text-muted mb-1">
+          Permanently removes the book and its {plural(book.transactionCount, "entry", "entries")}.
+        </p>
+        {others > 0 && (
+          <p className="text-sm text-muted mb-1">
+            {plural(others, "other member", "other members")} will lose access.
+          </p>
+        )}
+        <p className="text-sm text-rust font-medium mb-3">This can&rsquo;t be undone.</p>
+        <HoldToConfirmButton
+          onConfirm={remove}
+          label="Hold to delete book"
+          className="w-full"
+        />
+        <p className="text-xs text-muted text-center mt-2">Press and hold the button until it fills.</p>
+      </div>
 
-            <div className="border-t border-line mt-6 pt-5">
-              <p className="text-sm font-medium text-ink mb-1">Delete this book</p>
-              <p className="text-sm text-muted mb-3">
-                Removes the book and all its entries for everyone who has access.
-              </p>
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(true)}
-                className="w-full border border-rust/40 text-rust px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-rust/10 active:scale-95 transition"
-              >
-                Delete book…
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full mt-4 text-sm text-muted hover:text-ink transition py-1"
-            >
-              Close
-            </button>
-          </>
-        )}</Modal>
+      <button
+        type="button"
+        onClick={onClose}
+        className="w-full mt-4 text-sm text-muted hover:text-ink transition py-1"
+      >
+        Close
+      </button>
+    </Modal>
   );
 }
